@@ -6,7 +6,9 @@ name: CI
 # check covers the firmware compiler too.
 # conformance-rp2040 / conformance-rp2350: the RP chips' conformance tree (tests/conformance), Kvasir_SDK
 # package-conformance.yml, once per chip: it fetches the chip (master, its core submodule) and puts this checkout in as
-# the chip's src/chip/rp_common, so the tree tests these headers with the chip as it is.
+# the chip's src/chip/rp_common, so the tree tests these headers with the chip as it is. Its clang-tidy jobs (rp2040, and
+# RP2350A for the rp2350) take each tree in two slices: ~230 units at ~16 s CPU each, on a runner's 4 vCPUs 11-18 min
+# in one job when the cache misses.
 
 on:
     push:
@@ -24,11 +26,11 @@ jobs:
 
     conformance-rp2040:
         uses: kvasir-io/Kvasir_SDK/.github/workflows/package-conformance.yml@master
-        with: {cmake-args: -DCONFORMANCE_CHIP=rp2040}
+        with: {cmake-args: -DCONFORMANCE_CHIP=rp2040, tidy-shards: '["1/2","2/2"]'}
 
     conformance-rp2350:
         uses: kvasir-io/Kvasir_SDK/.github/workflows/package-conformance.yml@master
-        with: {variants: '["RP2350A","RP2350B"]', cmake-args: -DCONFORMANCE_CHIP=rp2350}
+        with: {variants: '["RP2350A","RP2350B"]', cmake-args: -DCONFORMANCE_CHIP=rp2350, tidy-shards: '["1/2","2/2"]'}
 
     # the include layering of this repository against Kvasir_SDK tools/layers.toml (any finding fails)
     layers:

@@ -15,6 +15,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -303,7 +304,7 @@ void misses(long at) {
     }
     check(sent.back() == Access{.op = Op::clear}, "the MISS is cleared");
     Expect e;
-    e.t = sent;
+    e.t = std::move(sent);
     if(at >= 29) { e.command(0x3AU, 0x02U); }   // from program on, STOP is sent
     cleanup(e);
     checkTrace(e, "after a MISS: STOP from program on, then the cleanup, nothing else");

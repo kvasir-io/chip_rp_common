@@ -168,7 +168,7 @@ namespace Kvasir { namespace Otp {
             [[nodiscard]] static bool waitDone() {
                 for(std::size_t poll = 0; poll < polls; ++poll) {
                     Status const status = B::status();
-                    if(status.done | status.miss) {   // both flags in one test
+                    if(status.done || status.miss) {
                         B::clearStatus();
                         return !status.miss;
                     }

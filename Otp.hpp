@@ -82,8 +82,8 @@ enum class WhiteLabelString : std::uint16_t {
 /// string not in it, a Unicode string (not read here) or longer than whiteLabelMaxLength().
 template<WhiteLabelString String>
 inline std::optional<Kvasir::StaticString<whiteLabelMaxLength(String)>> readWhiteLabelString() {
-    constexpr std::size_t MaxLen = whiteLabelMaxLength(String);
-    static_assert(MaxLen != 0, "a white-label string of the table (RP2350 datasheet 13.10)");
+    constexpr std::size_t maxLen = whiteLabelMaxLength(String);
+    static_assert(maxLen != 0, "a white-label string of the table (RP2350 datasheet 13.10)");
     using OtpData                       = Kvasir::Peripheral::OTP_DATA::Registers<>;
     constexpr std::uint16_t indexOffset = static_cast<std::uint16_t>(String);
 
@@ -111,10 +111,10 @@ inline std::optional<Kvasir::StaticString<whiteLabelMaxLength(String)>> readWhit
     std::size_t const  characterCount = stringDefinition & lengthMask;
     std::uint8_t const dataRowOffset  = static_cast<std::uint8_t>((stringDefinition >> 8) & 0xFF);
 
-    if(isUnicode || characterCount == 0 || characterCount > MaxLen) { return std::nullopt; }
+    if(isUnicode || characterCount == 0 || characterCount > maxLen) { return std::nullopt; }
 
     std::uint16_t const          stringDataStartRow = whiteLabelAddr + dataRowOffset;
-    Kvasir::StaticString<MaxLen> result;
+    Kvasir::StaticString<maxLen> result;
     result.resize(characterCount);
 
     auto              outputIter = result.begin();
