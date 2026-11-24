@@ -30,9 +30,9 @@
 //   crc16X25    CRC-16/X-25 (HDLC, PPP)            0x1021 reflected, seed and xor all ones
 //   sum32, parity                                  a 32-bit sum, a single parity bit
 //
-// One sniffer per DMA controller (SNIFF_CTRL, SNIFF_DATA; RP2040 datasheet 2.5.5.2 and Tables 146/147, RP2350 12.6.8.2
-// and Tables 1179/1180): it watches one channel, and SNIFF_DATA "will update ... each time it observes a read from the
-// indicated channel" (Table 147 md l.5731, Table 1180 md l.55336), so it keeps its sum across transfers. Every user
+// One sniffer per DMA controller (SNIFF_CTRL, SNIFF_DATA; RP2040 datasheet 2.5.5.2 and Tables 147/148, RP2350 12.6.8.2
+// and Tables 1287/1288): it watches one channel, and SNIFF_DATA "will update ... each time it observes a read from the
+// indicated channel" (Table 148 md l.6842, Table 1288 md l.60702), so it keeps its sum across transfers. Every user
 // arms it, so two users that interleave corrupt each other whatever their channels. Listed in a Startup list, each
 // user provides the sniffer (SnifferUse below): users that are done with it when their call returns agree; one that
 // keeps its sum across calls (ImageCheck::RpStream's pass) collides with any other. That the users of the image's
@@ -101,8 +101,8 @@ enum class CrcType { crc16, crc32 };
 
 /// Why a sniffed transfer failed: its channel's BUSY did not fall within Detail::SniffBusyBound (the channel is
 /// aborted), or the channel hit a bus error (CTRL_TRIG.AHB_ERROR: "the channel halts when it encounters any bus error",
-/// RP2040 datasheet Table 124 md l.5410; RP2350 12.6.7.1 md l.54083) - the flags are cleared, or "the DMA refuses to
-/// restart the offending channel" (RP2350 md l.54085). Either way the sum in SNIFF_DATA is not the data's.
+/// RP2040 datasheet Table 125 md l.6377; RP2350 12.6.7.1 md l.59139) - the flags are cleared, or "the DMA refuses to
+/// restart the offending channel" (RP2350 md l.59141). Either way the sum in SNIFF_DATA is not the data's.
 enum class Failure : std::uint8_t { timeout, busError };
 
 /// The sniffed transfers of the image that failed so far, by reason.
@@ -192,13 +192,13 @@ namespace Detail {
     /// One sniffed memory transfer of `count` transfers of `Size` from `from` into the channel's sniffSink, waited for.
     /// Waits on the channel's BUSY bit, not on its completion interrupt, so it works with interrupts masked, inside
     /// an ISR, and with a DmaBase without callback slots; the completion flag it leaves is cleared by that DmaBase's
-    /// ISR. `from` is aligned to the size (RP2040 datasheet 2.5.1.1 md l.4650, RP2350 12.6.2.1 md l.53708). A
+    /// ISR. `from` is aligned to the size (RP2040 datasheet 2.5.1.1 md l.5450, RP2350 12.6.2.1 md l.58701). A
     /// transfer whose BUSY stays up past SniffBusyBound is aborted (DmaBase::abort); one that hit a bus error halted
     /// with BUSY low - "poll for a low BUSY status" first, then "clear the error flags by writing 1 to each flag"
-    /// (RP2350 12.6.7.2 md l.54097-54103; the RP2040 datasheet says only that the channel halts, Table 124 md l.5410,
+    /// (RP2350 12.6.7.2 md l.59147-59153; the RP2040 datasheet says only that the channel halts, Table 125 md l.6377,
     /// so a BUSY that stays up there is the timeout's case, and its flags are cleared after the abort). EN goes to 0 in
     /// the same write, so it starts nothing (a trigger write with EN 0 does not start the channel: RP2040 2.5.2.1 md
-    /// l.4742-4744, RP2350 12.6.3 md l.53817-53819); the next start writes the whole CTRL again.
+    /// l.5539-5547, RP2350 12.6.3 md l.58812-58814); the next start writes the whole CTRL again.
     template<typename DMA,
              typename DMA::Channel      Channel,
              typename DMA::TransferSize Size>
@@ -330,7 +330,7 @@ static inline auto calcCrc(std::span<std::byte const> data) {
 
 /// Whether the sniffer computes the CRC `P` describes (a Kvasir::Crc::Params): CRC-32 (0x04C11DB7) or CRC-16 (0x1021),
 /// each MSB- or LSB-first, seed and xorout 0 or all ones - what SNIFF_CTRL.CALC, OUT_REV and OUT_INV can express
-/// (RP2040 2.5.5.2 and Table 146, RP2350 12.6.8.2 and Table 1179). How SNIFF_DATA holds any other seed in the
+/// (RP2040 2.5.5.2 and Table 147, RP2350 12.6.8.2 and Table 1287). How SNIFF_DATA holds any other seed in the
 /// reflected modes is not documented.
 template<auto P>
 consteval bool sniffable() {

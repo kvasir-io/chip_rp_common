@@ -1,5 +1,5 @@
 // Every instruction form of the builder (pio/Asm.hpp), worked out by hand from the RP2350
-// datasheet 11.4 (Table 980 and the operand lists of 11.4.2-11.4.12), side-set and delay
+// datasheet 11.4 (Table 1014 and the operand lists of 11.4.2-11.4.12), side-set and delay
 // packing (11.4.1), labels, defines, Program<>'s members and the messages.
 #include "pio/Asm.hpp"
 

@@ -47,7 +47,7 @@ namespace Bootrom {
         constexpr std::uint32_t ecc     = 0x00020000;
     }   // namespace OtpCmd
 
-    /// The boot locks (RP2350 datasheet 5.4.4; BOOTRAM BOOTLOCK0..7, 4.3 Table 438). With lock checking on (lock 7
+    /// The boot locks (RP2350 datasheet 5.4.4; BOOTRAM BOOTLOCK0..7, 4.3 Table 448). With lock checking on (lock 7
     /// claimed), a boot ROM function that uses one of these resources returns BOOTROM_ERROR_LOCK_REQUIRED (-19) unless
     /// its lock is claimed too (pico-bootrom inline_s_lock_check: SHA-256 for get_partition_table_info,
     /// load_partition_table and the other partition scans, OTP for otp_access, FLASH_OP for the checked flash_op).
@@ -103,7 +103,7 @@ namespace Bootrom {
     }
 
     /// Claims a boot lock for its lifetime, if it can (`held()`): a BOOTLOCKn read claims and answers non-zero, a
-    /// write releases (4.3 Table 438). One try, no waiting - a lock someone else holds is reported, the ROM call then
+    /// write releases (4.3 Table 448). One try, no waiting - a lock someone else holds is reported, the ROM call then
     /// answers LOCK_REQUIRED if checking is on, and is not released here. With checking off it costs a read and a
     /// write. Not reentrant: a nested guard of the same lock gets held() == false and leaves the release to the outer.
     template<BootLock Lock>
@@ -217,7 +217,7 @@ namespace Bootrom {
         constexpr std::uint32_t userBase = 0x400;
     }   // namespace Otp::Rows
 
-    /// BOOT_DIAGNOSTIC's bits (RP2350 datasheet 5.4.8.17 "Boot Diagnostic", md l.20339-20407; the names pico-sdk's
+    /// BOOT_DIAGNOSTIC's bits (RP2350 datasheet 5.4.8.17 "Boot Diagnostic", md l.22525-22597; the names pico-sdk's
     /// boot/bootrom_constants.h BOOT_DIAGNOSTIC_*): one 16-bit set per region of the diagnosed pair - slot 0 and slot 1,
     /// or an A partition and its B -, how far the boot ROM's scan got with each.
     namespace Diagnostic {
@@ -242,7 +242,7 @@ namespace Bootrom {
         inline constexpr std::uint16_t imageConditionFailure = 0x8000;
     }   // namespace Diagnostic
 
-    /// The boot diagnostic's "partition" numbers below 0 (5.4.8.17, md l.20323-20333; pico-sdk BOOT_PARTITION_*): what
+    /// The boot diagnostic's "partition" numbers below 0 (5.4.8.17, md l.22503-22519; pico-sdk BOOT_PARTITION_*): what
     /// BootInfo::diagnosticPartition reads and Bootrom::rebootFlashUpdate(windowBase, diagnosticPartition) takes.
     /// 0..15 is a partition: for an A/B pair, its A.
     namespace DiagnosticPartition {

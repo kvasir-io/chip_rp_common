@@ -38,29 +38,35 @@ namespace Kvasir { namespace UART {
     };
 
     namespace Detail {
-
-        // Use chip-agnostic pin configuration
-
         // The PL011 divisor UARTCLK / (16 x baud) as a 16-bit integer and a 6-bit fraction
-        // (RP2350 data sheet 12.1.3.2.1, UARTIBRD/UARTFBRD Tables 1033/1034). One integer in
+        // (RP2350 data sheet 12.1.3.2.1, UARTIBRD/UARTFBRD Tables 1086/1087). One integer in
         // 1/64 steps, so a fraction that rounds to 64/64 carries into the integer part.
         static constexpr Prescaler::Fixed pl011Divider{.intMin   = 1,
                                                        .intMax   = 65535,
                                                        .fracBits = 6,
                                                        .scale    = 16};
+    }   // namespace Detail
 
-        static constexpr auto baudDivider(std::uint32_t fClockSpeed,
-                                          std::uint32_t fBaud) {
-            return Prescaler::fromFixedPoint(fClockSpeed, fBaud, pl011Divider);
-        }
+    /// The PL011's divisor for @p fBaud from a UARTCLK of @p fClockSpeed (Prescaler::fromFixedPoint: the setting and
+    /// the rate it achieves) - what a UartConfig's baudRate is checked with against its maxBaudRateError, and what
+    /// code that reprograms a running UART's rate checks its rates with.
+    [[nodiscard]] constexpr auto baudDivider(std::uint32_t fClockSpeed,
+                                             std::uint32_t fBaud) {
+        return Prescaler::fromFixedPoint(fClockSpeed, fBaud, Detail::pl011Divider);
+    }
 
-        static constexpr std::pair<std::uint16_t,
-                                   std::uint8_t>
-        calcBaudRegs(std::uint32_t fClockSpeed,
-                     std::uint32_t fBaud) {
-            auto const d = baudDivider(fClockSpeed, fBaud).setting;
-            return {static_cast<std::uint16_t>(d.integer), static_cast<std::uint8_t>(d.fraction)};
-        }
+    /// baudDivider()'s setting as UARTIBRD.BAUD_DIVINT and UARTFBRD.BAUD_DIVFRAC (the PL011 takes them on the next
+    /// UARTLCR_H write, with the UART disabled).
+    [[nodiscard]] constexpr std::pair<std::uint16_t,
+                                      std::uint8_t>
+    calcBaudRegs(std::uint32_t fClockSpeed,
+                 std::uint32_t fBaud) {
+        auto const d = baudDivider(fClockSpeed, fBaud).setting;
+        return {static_cast<std::uint16_t>(d.integer), static_cast<std::uint8_t>(d.fraction)};
+    }
+
+    namespace Detail {
+        // Use chip-agnostic pin configuration
 
         template<unsigned Instance>
         struct Config {
@@ -249,7 +255,7 @@ namespace Kvasir { namespace UART {
         // the achieved baud rate against maxBaudRateError; a failure prints wanted, got and ppm
         static constexpr bool baudInTolerance = [] {
             Prescaler::assertInTolerance<
-              Detail::baudDivider(UartConfig::clockSpeed, UartConfig::baudRate).achieved,
+              baudDivider(UartConfig::clockSpeed, UartConfig::baudRate).achieved,
               UartConfig::baudRate,
               Prescaler::Tolerance{UartConfig::maxBaudRateError},
               "UART baud rate">();
@@ -403,9 +409,9 @@ namespace Kvasir { namespace UART {
     // reset under it (channel and INTEn gone: no interrupt) - is given up after twice the transfer's time on the wire
     // plus 1 ms (txTimeout(), on TimeClock): the DMA set up again if it was reset (DmaBase::setUpAgainIfReset), the
     // channel aborted (DmaBase::abort) unless it is done, the UART set up again as at startup if it was reset, disabled
-    // or its transmit side switched off (UARTCR.UARTEN reads 0, its reset value: RP2040 datasheet Table 433 md
-    // l.20316, RP2350 Table 1036 md l.48119; UARTCR.TXE or UARTDMACR.TXDMAE cleared, md l.20300 / l.20495, l.48104 /
-    // l.48298); operationState() then says `failed` until the next send(), and txTimeouts() counts it. A transfer the
+    // or its transmit side switched off (UARTCR.UARTEN reads 0, its reset value: RP2040 datasheet Table 1089 md
+    // l.24646, RP2350 Table 1089 md l.51658; UARTCR.TXE or UARTDMACR.TXDMAE cleared, md l.24641 / l.24840, l.51643 /
+    // l.51839); operationState() then says `failed` until the next send(), and txTimeouts() counts it. A transfer the
     // channel finished whose completion was lost (or came in between the deadline and the abort) is no failure; one
     // whose DMA had to be set up again for it still counts in txTimeouts(). Nothing waits for a person or a reset. The
     // timeout is judged in thread context, wherever operationState(), transferInProgress(), txIdle() or send() is
@@ -419,9 +425,9 @@ namespace Kvasir { namespace UART {
     // counts in rxRepairs() and puts one empty optional into the stream: the receive interrupt queues it before the first
     // character after the set-up, or receive() hands it out when nothing came yet. A reset receive() repairs while a
     // transfer is in flight took the TX FIFO's characters and the shift register's with it (a reset since the set-up:
-    // UARTIBRD reads 0, its reset value, RP2040 datasheet Table 430 md l.20225, RP2350 Table 1033 md l.48035): the
+    // UARTIBRD reads 0, its reset value, RP2040 datasheet Table 451 md l.24560, RP2350 Table 1086 md l.51564): the
     // transfer goes on, and ends `failed`, counted in txTimeouts(). A disabled UART keeps its FIFOs ("completes the
-    // current character before stopping", UARTEN, md l.20316 / l.48119). A reset after the DMA's part of a transfer was
+    // current character before stopping", UARTEN, md l.24646 / l.51658). A reset after the DMA's part of a transfer was
     // done can still take its last characters out of the FIFO: nothing says whether it held any.
     template<typename UartConfig,
              typename TimeClock,
@@ -609,7 +615,7 @@ namespace Kvasir { namespace UART {
         static constexpr std::uint32_t transCountMask = 0x0FFF'FFFFU;
 
         // The channel is done with the transfer in flight: its count at 0 (TRANS_COUNT "updating automatically each
-        // time a write transfer completes", RP2040 datasheet Table 123 md l.5390, RP2350 Table 1150 md l.54843) and its
+        // time a write transfer completes", RP2040 datasheet Table 124 md l.6359, RP2350 Table 1258 md l.60076) and its
         // read address at the transfer's end (DmaBase::readAddress; 0 after a DMA reset). A DMA held in reset is not
         // read.
         static bool channelDone_() {
@@ -733,15 +739,15 @@ namespace Kvasir { namespace UART {
         static constexpr std::uint32_t characterErrors
           = Regs::UARTDR::fe.mask | Regs::UARTDR::pe.mask | Regs::UARTDR::be.mask;
 
-        // The PL011's receive FIFO: "32x12 Rx" (RP2040 datasheet 4.2 md l.19571 and 4.2.2.5,
-        // RP2350 12.1 md l.47348). The cap of one drain pass.
+        // The PL011's receive FIFO: "32x12 Rx" (RP2040 datasheet 4.2 md l.23816 and 4.2.2.5,
+        // RP2350 12.1 md l.50793). The cap of one drain pass.
         static constexpr std::uint32_t rxFifoDepth = 32;
 
         // How often the receive interrupt ran: with the FIFO on, a fraction of the bytes.
         inline static std::atomic<std::uint32_t> rxInterrupts{0};
 
         // Characters received as a break (UARTDR.BE: the line held low longer than a whole
-        // character, RP2040 datasheet md l.20107-20135; the same PL011 on the RP2350): the peer
+        // character, RP2040 datasheet md l.24434-24463; the same PL011 on the RP2350): the peer
         // reset, lost its supply or let go of the line. A state of the line, not a character
         // broken on its way, so it is counted here and not logged as a character error - whose
         // driver expects it (a module it just reset) knows, the UART does not. Pushed as an empty
@@ -770,7 +776,7 @@ namespace Kvasir { namespace UART {
             // above the trigger, UARTRTINTR fires when data stays unread for 32 bit periods
             // (RP2040 datasheet 4.2.6.2 / 4.2.6.4; the same PL011 on the RP2350).
             // One read per character (it pops the FIFO): the byte in bits 7:0 and its framing,
-            // parity and break errors in bits 8-10 (UARTDR, RP2040 datasheet md l.20107-20135;
+            // parity and break errors in bits 8-10 (UARTDR, RP2040 datasheet md l.24434-24463;
             // the same PL011 on the RP2350). A character with one of them is pushed as empty; a
             // break (BE) is counted in rxBreaks(), the others logged.
             for(std::uint32_t n = 0; n != rxFifoDepth && !apply(read(Regs::UARTFR::rxfe)); ++n) {

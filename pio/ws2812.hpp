@@ -61,8 +61,8 @@ namespace Kvasir { namespace Pio {
               double{Config::clockSpeed}
               / (double{Config::ledClockSpeed} * double{Program::cyclesPerBit})};
 
-            // SMx_CLKDIV is a 16.8 divider, INT 31:16 and FRAC 15:8 (RP2040 datasheet Table 381,
-            // RP2350 datasheet Table 995); the pulse-width asserts below bound it further.
+            // SMx_CLKDIV is a 16.8 divider, INT 31:16 and FRAC 15:8 (RP2040 datasheet Table 390,
+            // RP2350 datasheet Table 1051); the pulse-width asserts below bound it further.
             static_assert(divFactor >= 1.0 && divFactor < 65536.0,
                           "ledClockSpeed unreachable from clockSpeed with a 16.8 PIO divider");
 

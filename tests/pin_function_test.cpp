@@ -1,6 +1,6 @@
 // The RP pin-function formulas (PinConfig.hpp uartPin/uartAuxPin/spiPin/i2cPin and functionSelect built on them) against
-// the datasheets' tables, row by row: RP2040 datasheet 1.4.3 Table 2 (md l.620-667), RP2350 datasheet 9.4 Table 645
-// (md l.29354-29440), columns F1 (SPI), F2 (UART), F3 (I2C), F11 (RP2350 UART on the CTS/RTS pins). The rows below were
+// the datasheets' tables, row by row: RP2040 datasheet 1.4.3 Table 2 (md l.656-705), RP2350 datasheet 9.4 Table 677
+// (md l.32768-32862), columns F1 (SPI), F2 (UART), F3 (I2C), F11 (RP2350 UART on the CTS/RTS pins). The rows below were
 // copied out of the converted datasheets by a script and are kept as literal data. Building is the test (static_assert);
 // the program prints what it compared.
 #include "PinConfig.hpp"
@@ -170,7 +170,7 @@ static_assert(formulasMatch(rp2040Table2,
               "RP2040 Table 2 differs from the pin formulas");
 static_assert(formulasMatch(rp2350Table645,
                             true),
-              "RP2350 Table 645 differs from the pin formulas");
+              "RP2350 Table 677 differs from the pin formulas");
 
 // the one check the drivers use (functionSelect / isValidPin): every pin, role and instance against the table's
 // columns - F1 SPI, F2 UART, F3 I2C, F11 (RP2350) UART TX/RX - and nothing else
@@ -283,7 +283,7 @@ static_assert(refusalNames());
 
 int main() {
     std::printf(
-      "pin functions: RP2040 Table 2 %zu pins, RP2350 Table 645 %zu pins (F1/F2/F3/F11) match the "
+      "pin functions: RP2040 Table 2 %zu pins, RP2350 Table 677 %zu pins (F1/F2/F3/F11) match the "
       "formulas "
       "and the function selects of RP2040, RP2350A, RP2350B\n",
       std::size(rp2040Table2),

@@ -12,7 +12,7 @@
 // gate, and every later-phase write into the block claims it (Hal/Block.hpp). Blocks FirstInitStep keeps running
 // (SYSINFO, SYSCFG, PLL_SYS, the QSPI pads and IO) are not in the table, and neither are blocks without a RESET bit
 // (SIO, the PPB, CLOCKS, XIP, ...): they claim nothing. RESET and RESET_DONE have the same field at the same bit
-// (RP2040 datasheet 2.14.3, Tables 202 and 204; RP2350 datasheet 7.5.3, RESET and RESET_DONE), so a row names both.
+// (RP2040 datasheet 2.14.3, Tables 203 and 205; RP2350 datasheet 7.5.3, RESET and RESET_DONE), so a row names both.
 //
 // This header is the mechanism; the table is the chip's `chip/Blocks.hpp`, which includes it. A user of
 // `Rp::Block<Regs>` includes `chip/Blocks.hpp`: the table is a late hook, read where `Regs` is complete, so inside a
@@ -92,7 +92,7 @@ namespace Kvasir { namespace Rp {
         }
 
         /// A PIO block's requests per state machine: TX m = TX 0 + m, RX m = RX 0 + m (RP2040 datasheet 2.5.3.1
-        /// Table 119, RP2350 datasheet 12.6.4.1: DREQ_PIOn_TXm = 8n + m, DREQ_PIOn_RXm = 8n + 4 + m).
+        /// Table 120, RP2350 datasheet 12.6.4.1: DREQ_PIOn_TXm = 8n + m, DREQ_PIOn_RXm = 8n + 4 + m).
         template<unsigned Sm>
         static constexpr Dreq dreqTxOf() {
             static_assert(Sm < 4, "a PIO block has four state machines");

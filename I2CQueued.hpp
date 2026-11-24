@@ -268,7 +268,7 @@ namespace Kvasir { namespace I2C {
 
                         // The prefix and sendData go into the FIFO in one pass: without STOP on a byte
                         // the master goes on with the next FIFO entry, or holds SCL low until there is
-                        // one (RP2350 data sheet 12.2.7.1, IC_DATA_CMD.STOP in Table 1059).
+                        // one (RP2350 data sheet 12.2.7.1, IC_DATA_CMD.STOP in Table 1112).
                         auto const total = req.sendBytes();
                         if(Core::sendIndex_ < total) {
                             // As many bytes as the FIFO has room for: TX_EMPTY comes back once they
@@ -383,9 +383,9 @@ namespace Kvasir { namespace I2C {
 
                 /// The SCL counts of the request about to start, written only when they differ from
                 /// the last ones. HCNT, LCNT and SPKLEN take a write only while the block is disabled
-                /// ("Writes at other times have no effect", RP2350 datasheet 12.2, Tables 1062, 1063,
+                /// ("Writes at other times have no effect", RP2350 datasheet 12.2, Tables 1115, 1116,
                 /// 1093; RP2040 4.3): called after waitDisabled_(). IC_SDA_HOLD has no such rule
-                /// (Table 1084). IC_CON.SPEED stays fast for every rate (Config::getSpeedModeRegister).
+                /// (Table 1137). IC_CON.SPEED stays fast for every rate (Config::getSpeedModeRegister).
                 /// The pads keep the drive chosen for baudRate (Config::i2cDrive), which is at least
                 /// as strong as a slower device's. Interrupts disabled or in the ISR.
                 static void applyTiming_(ClockTiming const& t) {

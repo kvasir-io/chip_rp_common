@@ -30,15 +30,15 @@
 //   Watchdog::feed();
 //
 // The tick:
-//   - RP2350: the TICKS block's WATCHDOG generator (8.5, Table 617), its own divider of clk_ref,
-//     nine bits (Table 631). A 1 us tick (CYCLES = clk_ref in MHz) as long as the timeout fits in
-//     the 24-bit LOAD (0xffffff us = 16.78 s, Table 1249) - then CTRL.TIME is in microseconds as
-//     Table 1248 says, and the boot ROM's reboot(), which loads `delay_ms * 1000` and keeps a
+//   - RP2350: the TICKS block's WATCHDOG generator (8.5, Table 649), its own divider of clk_ref,
+//     nine bits (Table 663). A 1 us tick (CYCLES = clk_ref in MHz) as long as the timeout fits in
+//     the 24-bit LOAD (0xffffff us = 16.78 s, Table 1360) - then CTRL.TIME is in microseconds as
+//     Table 1359 says, and the boot ROM's reboot(), which loads `delay_ms * 1000` and keeps a
 //     running tick as it finds it (pico-bootrom-rp2350 varm_apis.c), waits what it was asked
 //     to. Longer timeouts take a coarser tick, up to 511 cycles: 714 s at 12 MHz.
-//   - RP2040: WATCHDOG.TICK (4.7.2, Table 550), which is ALSO the TIMER's tick (4.7.2, Note) -
+//   - RP2040: WATCHDOG.TICK (4.7.2, Table 571), which is ALSO the TIMER's tick (4.7.2, Note) -
 //     so it stays at 1 us (what Timer.hpp writes), and the counter is decremented twice per tick
-//     (erratum RP2040-E1, 4.7.3 / Table 547): LOAD is twice the ticks, 8.39 s at most.
+//     (erratum RP2040-E1, 4.7.3 / Table 568): LOAD is twice the ticks, 8.39 s at most.
 namespace Kvasir {
 
 // Startup resource: the one watchdog (kvasir/StartUp/Resources.hpp).
@@ -59,7 +59,7 @@ struct Watchdog : Health::WatchdogFront<Watchdog<Config>, Health::gatedFeedOf<Co
 
     static constexpr std::uint64_t clockHz = static_cast<std::uint64_t>(Config::clockSpeed);
 
-    /// PAUSE_DBG0/DBG1/JTAG (Table 1248 / RP2040 Table 546): the counter stands while a core is
+    /// PAUSE_DBG0/DBG1/JTAG (Table 1359 / RP2040 Table 567): the counter stands while a core is
     /// halted by the debugger or the debugger accesses the bus. Default on (the reset value).
     /// Keep it on in a product: a panic's or fault's halt under the log printer then stays
     /// halted until it is reset from there, state intact. Off, the watchdog resets the halted
@@ -132,7 +132,7 @@ public:
 private:
     friend struct Health::WatchdogFront<Watchdog, gatedFeed>;
 
-    /// feed(): reload the counter to the full timeout (LOAD, Table 1249: write-only, takes effect at once).
+    /// feed(): reload the counter to the full timeout (LOAD, Table 1360: write-only, takes effect at once).
     static void feedNow() {
         apply(write(Regs::LOAD::load, Kvasir::Register::value<reloadValue>()));
     }
@@ -162,8 +162,8 @@ public:
     [[noreturn]] static void trigger() { Rp::Detail::watchdogResetNow(); }
 
     /// Whether the last reset was the watchdog's (REASON: timer or force). Both bits are zero after
-    /// a hardware reset, and on the RP2350 also after a debugger's warm reset of a core (Table 1250).
-    /// The RP2040 keeps REASON across a reset of the cores alone (Table 548): there the reset cause decides,
+    /// a hardware reset, and on the RP2350 also after a debugger's warm reset of a core (Table 1361).
+    /// The RP2040 keeps REASON across a reset of the cores alone (Table 569): there the reset cause decides,
     /// which tells that reset apart (chip_reset.hpp, ResetCauseRules.hpp).
     static bool causedReset() {
 #ifdef KVASIR_CHIP_RP2350

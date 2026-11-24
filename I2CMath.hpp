@@ -1,10 +1,10 @@
 #pragma once
 // The RP I2C block's SCL counts (I2C.hpp's Config derives from it): register-free - the standard library and the SDK's
 // Prescaler only - so the same functions the driver writes its IC_FS_* registers from run in a host test
-// (tests/i2c_math_test.cpp). The rules (RP2350 datasheet 12.2.14.1, md l.49439-49451 and Figure 90 l.49482; RP2040
-// datasheet 4.3.14.1, md l.21550-21562 and Figure 86 l.21593): IC_FS_SCL_HCNT must be larger than IC_FS_SPKLEN + 5, LCNT
+// (tests/i2c_math_test.cpp). The rules (RP2350 datasheet 12.2.14.1, md l.53063-53075 and Figure 90 l.53108; RP2040
+// datasheet 4.3.14.1, md l.26014-26026 and Figure 86 l.26050): IC_FS_SCL_HCNT must be larger than IC_FS_SPKLEN + 5, LCNT
 // larger than SPKLEN + 7, the high period is HCNT + SPKLEN + 7 ic_clk cycles and the low period LCNT + 1; SPKLEN filters
-// the I2C specification's 50 ns spikes (RP2350 12.2.11, md l.49326).
+// the I2C specification's 50 ns spikes (RP2350 12.2.11, md l.52948).
 #include "kvasir/Util/Prescaler.hpp"
 
 #include <cstdint>
@@ -57,7 +57,7 @@ namespace Kvasir { namespace I2C { namespace Detail {
 
             regs.spklen = calcSpkLen(fClockSpeed);
 
-            // Program values per RP2350 datasheet Table 1053 / Section 12.2.14:
+            // Program values per RP2350 datasheet Table 1106 / Section 12.2.14:
             //   actual t_HIGH = (HCNT + SPKLEN + 7) cycles → write HCNT = high_cycles − SPKLEN − 7
             //   actual t_LOW  = (LCNT + 1) cycles          → write LCNT = low_cycles − 1
             regs.hcnt = highCycles - regs.spklen - 7;

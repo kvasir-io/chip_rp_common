@@ -157,7 +157,7 @@ namespace Kvasir { namespace SPI {
                 using Snapshot                     = PioSpiQueuedHalf::Snapshot;
                 static constexpr bool supportsWide = false;   // 8-bit frames only
                 // the RP2350 DMA counts 28 bits (TRANS_COUNT's top four are MODE: RP2350 datasheet 12.6.2.2,
-                // md l.53736); the machine's bit count, frames x 8 - 1, fits X with room
+                // md l.58723); the machine's bit count, frames x 8 - 1, fits X with room
                 static constexpr std::uint32_t maxFrames = (1U << 28U) - 1U;
 
                 static void mask() { irqs_ = Kvasir::Core::IrqState::saveAndMask(); }

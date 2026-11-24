@@ -217,7 +217,7 @@ namespace Kvasir { namespace Clocks {
                 return;
             }   // the registers' word: never the slow timing on a full tree
             if(state_.load(std::memory_order_relaxed) != State::idle
-               || Clocks::Detail::fastTimingKhz != 0)
+               || Clocks::fastTimingKhz() != 0)
             {
                 return;
             }

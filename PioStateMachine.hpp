@@ -867,9 +867,9 @@ namespace Kvasir { namespace Pio {
 
         // This machine's bit of the instance's CTRL fields. CTRL is shared by four machines (and both cores), so every
         // write of it is Register::atomic: one store to its SET or CLR alias, no read-modify-write that could lose
-        // another machine's update (RP2040 datasheet 2.1.2, md l.830; RP2350 2.1.3, md l.1225-1244 - PIO is not behind
+        // another machine's update (RP2040 datasheet 2.1.2, md l.860; RP2350 2.1.3, md l.1267-1295 - PIO is not behind
         // the interposer, the block applies the alias itself). SM_RESTART / CLKDIV_RESTART are self-clearing
-        // triggers, oneToSet in the SVDs (RP2350 CTRL, md l.46557-46572): a SET-alias store of the machine's bit is
+        // triggers, oneToSet in the SVDs (RP2350 CTRL, md l.49686-49690): a SET-alias store of the machine's bit is
         // exactly "write 1" to it.
         static constexpr auto smEnable      = Register::bit<sm>(PioRegs::CTRL::sm_enable);
         static constexpr auto smRestart     = Register::bit<sm>(PioRegs::CTRL::sm_restart);
@@ -902,8 +902,8 @@ namespace Kvasir { namespace Pio {
         /// pio_sm_clkdiv_restart): SM_RESTART and CLKDIV_RESTART of this machine in one store to
         /// CTRL's SET alias. SM_RESTART clears the shift counters, the ISR, the delay counter, a
         /// wait on an IRQ and a stalled INSTR/OUT EXEC instruction; the OSR and X/Y stay, and the
-        /// program counter too (CTRL, RP2040 datasheet md l.17316 says so; the RP2350's row, md
-        /// l.46572, leaves the PC out of both lists).
+        /// program counter too (CTRL, RP2040 datasheet md l.21036 says so; the RP2350's row, md
+        /// l.49690, leaves the PC out of both lists).
         /// No jmp follows, unlike restart() and restartAt(): with autopull on, a forced jmp on a
         /// running machine pulls from the TX FIFO once the OSR is exhausted, which SM_RESTART
         /// makes it.
@@ -921,8 +921,8 @@ namespace Kvasir { namespace Pio {
 
         /// Another wrap at run time (pico-sdk's pio_sm_set_wrap): after the instruction at
         /// program offset Top the machine continues at Bottom (EXECCTRL WRAP_TOP / WRAP_BOTTOM,
-        /// RP2040 datasheet 3.5.2 md l.16367 and l.17586/17598, RP2350 11.5.2 md l.45555 and
-        /// l.46850/46862), both relative to the program like Program::offset("label") and
+        /// RP2040 datasheet 3.5.2 md l.18790 and l.21344/21345, RP2350 11.5.2 md l.47472 and
+        /// l.50023/50024), both relative to the program like Program::offset("label") and
         /// relocated by its offset here. The program's .wrap_target / .wrap are what the
         /// Startup sets up. EXECCTRL is this machine's own register.
         template<unsigned Bottom,
@@ -955,7 +955,7 @@ namespace Kvasir { namespace Pio {
         }
 
         /// Empty both FIFOs: a change of FJOIN_RX flushes them (RP2350 datasheet SMx_SHIFTCTRL,
-        /// RP2040 datasheet 3.7 Table 383), so it is flipped and put back.
+        /// RP2040 datasheet 3.7 Table 392), so it is flipped and put back.
         static void clearFifos() {
             auto const joined = get<0>(apply(read(SmRegs::SHIFTCTRL::fjoin_rx)));
             apply(write(SmRegs::SHIFTCTRL::fjoin_rx, joined ^ 1U));
@@ -1069,8 +1069,8 @@ namespace Kvasir { namespace Pio {
         }
 
     private:
-        // FLEVEL: TXn in bits 8n+3:8n, RXn in 8n+7:8n+4 (RP2040 datasheet Table 371, md l.17386; RP2350
-        // datasheet Table 985, md l.46645)
+        // FLEVEL: TXn in bits 8n+3:8n, RXn in 8n+7:8n+4 (RP2040 datasheet Table 380, md l.21111; RP2350
+        // datasheet Table 1041, md l.49779)
         template<bool Rx>
         static unsigned levelField() {
             return get<0>(
@@ -1189,7 +1189,7 @@ namespace Kvasir { namespace Pio {
         // One store to CTRL's SET alias - pico-sdk 2.3.1 pio_enable_sm_mask_in_sync /
         // pio_enable_sm_multi_mask_in_sync (hardware/pio.h) do the same hw_set_bits: the enable bits of the
         // other machines stay as they are without a read, and the NEXT/PREV masks and NEXTPREV_* bits are
-        // self-clearing (SC, RP2350 datasheet PIO CTRL, md l.46543-46558), so writing their 1s is all they need.
+        // self-clearing (SC, RP2350 datasheet PIO CTRL, md l.49683-49687), so writing their 1s is all they need.
         if constexpr(nm == 0 && pm == 0) {
             apply(Register::atomic(Detail::setBits<own>(Ctrl::sm_enable),
                                    Detail::setBits<own>(Ctrl::clkdiv_restart)));

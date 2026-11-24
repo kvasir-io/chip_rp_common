@@ -29,7 +29,7 @@
 //   Alarm::armAt(Rtc::now().plus(std::chrono::seconds{2}));
 //
 // set() waits for the block to stop and to start again, bounded: a write takes 2 clk_rtc periods to arrive (RP2040
-// datasheet 4.8.4 note, md l.25727), and a clk_rtc that does not run (stopped by another owner of CLOCKS, or a dead
+// datasheet 4.8.4 note, md l.30388), and a clk_rtc that does not run (stopped by another owner of CLOCKS, or a dead
 // crystal) never lets RTC_ACTIVE change. On a timeout it sets clk_rtc up again (clockSetup, the clock half of
 // powerClockEnable) and tries once more; false if that did not help either - nothing waits for ever, and the next
 // set() tries again. clockRestarts() counts the set-ups it needed.
@@ -115,7 +115,7 @@ namespace Kvasir { namespace Rtc {
         using Claims   = Hal::Claim<Clocks::ClkRef, CrystalHz>;   // clk_ref is the crystal
 
         // clk_rtc from the crystal through /256. No glitchless mux: disable, source, enable as separate writes
-        // (RP2040 datasheet 2.15.3.2, Table 234); divider before the enable, as the datasheet asks when the ratio
+        // (RP2040 datasheet 2.15.3.2, Table 235); divider before the enable, as the datasheet asks when the ratio
         // grows. A previous image may have left clk_rtc running. set() runs it again for a clk_rtc that stopped.
         static constexpr auto clockSetup = list(
           clear(Clk::CLK_RTC_CTRL::enable),
@@ -131,7 +131,7 @@ namespace Kvasir { namespace Rtc {
           = list(clockSetup, Register::sequencePoint, clear(Rp::Block<Regs>::reset));
 
         // RTC_ACTIVE after an RTC_ENABLE write: the write "will take 2 clk_rtc clock periods to arrive, additional
-        // to the clk_sys domain" (RP2040 datasheet 4.8.4 note, md l.25727); the way back is not given - as long
+        // to the clk_sys domain" (RP2040 datasheet 4.8.4 note, md l.30388); the way back is not given - as long
         // again (unchecked), x2: 8 clk_rtc periods.
         using SyncBound = Register::MicrosecondsBound<8ULL * 1'000'000 / clkRtcHz + 1>;
 

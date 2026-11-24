@@ -82,7 +82,7 @@ namespace Kvasir { namespace ADC { namespace Detail {
     /// The FIFO's depth (RP2040 datasheet 4.9.2.4, RP2350 12.4.3.4): one ISR-mode batch at most.
     inline constexpr std::size_t fifoDepth = 8;
 
-    /// The largest FCS.LEVEL can read: bits 19:16 (RP2040 datasheet Table 570, RP2350 Table 1123).
+    /// The largest FCS.LEVEL can read: bits 19:16 (RP2040 datasheet Table 591, RP2350 Table 1176).
     inline constexpr std::size_t levelFieldMax = 15;
 
     /// How far past a slot ChannelTable::near() / slotAfter() reach: a batch plus LEVEL as read,
@@ -162,13 +162,13 @@ namespace Kvasir { namespace ADC { namespace Detail {
         std::uint32_t ainsel;    // CS.AINSEL
     };
 
-    /// The FIFO carries no channel number (RP2040 datasheet Table 571, RP2350 Table 1124), so a
+    /// The FIFO carries no channel number (RP2040 datasheet Table 592, RP2350 Table 1177), so a
     /// stream's attribution is a count; this checks the count against the hardware. The round
     /// robin moves AINSEL on "when the ADC completes a conversion" (RP2040 datasheet 4.9.2.3,
-    /// RP2350 12.4.3.3; RROBIN in Table 568 / 1121: "updated after each conversion"), so with
+    /// RP2350 12.4.3.3; RROBIN in Table 589 / 1174: "updated after each conversion"), so with
     /// nothing lost or gained AINSEL names the channel `moved` samples after `firstSlot` - also
     /// while the next conversion runs, whose channel it is. READY is not asked: at DIV = 0 the next
-    /// conversion starts as the last one ends (START_MANY, Table 568 / 1121), and READY is almost
+    /// conversion starts as the last one ends (START_MANY, Table 589 / 1174), and READY is almost
     /// never 1.
     ///
     /// ADC (and DMA) keep going meanwhile, so `snap()` reads the counts before and after AINSEL
@@ -222,13 +222,13 @@ namespace Kvasir { namespace ADC { namespace Detail {
         }
     }
 
-    /// The FIFO carries no channel number (RP2040 datasheet Table 571, RP2350 Table 1124), so a
+    /// The FIFO carries no channel number (RP2040 datasheet Table 592, RP2350 Table 1177), so a
     /// stream's attribution is a count; this checks the count against the hardware. The round
     /// robin moves AINSEL on "when the ADC completes a conversion" (RP2040 datasheet 4.9.2.3,
-    /// RP2350 12.4.3.3; RROBIN in Table 568 / 1121: "updated after each conversion"), so with
+    /// RP2350 12.4.3.3; RROBIN in Table 589 / 1174: "updated after each conversion"), so with
     /// nothing lost or gained AINSEL names the channel `moved` samples after `firstSlot` - also
     /// while the next conversion runs, whose channel it is. READY is not asked: at DIV = 0 the next
-    /// conversion starts as the last one ends (START_MANY, Table 568 / 1121), and READY is almost
+    /// conversion starts as the last one ends (START_MANY, Table 589 / 1174), and READY is almost
     /// never 1.
     ///
     /// ADC (and DMA) keep going meanwhile, so `snap()` reads the counts before and after AINSEL

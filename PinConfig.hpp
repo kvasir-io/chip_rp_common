@@ -22,9 +22,9 @@ namespace Kvasir { namespace PinConfig {
     constexpr int gpoutFunction(Chip::Part c) { return isRp2040(c) ? 8 : 9; }
 
     // Which CLK_GPOUT generator a pin carries, -1 for none. The RP2040 has 21 / 23 / 24 / 25
-    // (RP2040 datasheet 1.4.3 Table 2, F8, md l.646-661); the RP2350 adds 13 / 15 (RP2350
-    // datasheet 1.2.3 Table 3, F9, md l.951-968); the B variant's GPIO 30-47 carry none
-    // (md l.977-996).
+    // (RP2040 datasheet 1.4.3 Table 2, F8, md l.693-697); the RP2350 adds 13 / 15 (RP2350
+    // datasheet 1.2.3 Table 3, F9, md l.996-1008); the B variant's GPIO 30-47 carry none
+    // (md l.1018-1042).
     constexpr int gpoutOf(Chip::Part c,
                           int        pin) {
         switch(pin) {
@@ -38,8 +38,8 @@ namespace Kvasir { namespace PinConfig {
         }
     }
 
-    // User GPIOs: 30 on the RP2040 (RP2040 datasheet md l.466), 30 on the RP2350A (QFN-60) and 48 on the RP2350B
-    // (QFN-80; RP2350 datasheet 9.1, md l.29215)
+    // User GPIOs: 30 on the RP2040 (RP2040 datasheet md l.497), 30 on the RP2350A (QFN-60) and 48 on the RP2350B
+    // (QFN-80; RP2350 datasheet 9.1, md l.32630)
     constexpr int pinCountOf(Chip::Part c) { return c == Chip::Part::rp2350b ? 48 : 30; }
 
     template<Chip::Part P>
@@ -55,8 +55,8 @@ namespace Kvasir { namespace PinConfig {
     enum class I2cPinType { sda0, scl0, sda1, scl1, invalid };
     enum class SpiPinType { rx0, tx0, cs0, sck0, rx1, tx1, cs1, sck1, invalid };
 
-    // The pin functions are one pattern repeated every 8 GPIOs (RP2040 datasheet 1.4.3 Table 2, md l.620-667; RP2350
-    // datasheet 9.4 Table 645, md l.29354-29440): F1 SPI, F2 UART, F3 I2C, and on the RP2350 F11 UART TX/RX on the
+    // The pin functions are one pattern repeated every 8 GPIOs (RP2040 datasheet 1.4.3 Table 2, md l.656-705; RP2350
+    // datasheet 9.4 Table 677, md l.32768-32862): F1 SPI, F2 UART, F3 I2C, and on the RP2350 F11 UART TX/RX on the
     // CTS/RTS pins. chip_rp_common/tests/pin_function_test.cpp checks the formulas against both tables.
 
     // F2: role pin%4 -> TX, RX, CTS, RTS; instance ((pin+4)/8)%2
@@ -92,7 +92,7 @@ namespace Kvasir { namespace PinConfig {
         return roles[(pin / 2) % 2][pin % 2];
     }
 
-    // The RP2350's UART has the F11 function (Table 645); the RP2040's does not (Table 2).
+    // The RP2350's UART has the F11 function (Table 677); the RP2040's does not (Table 2).
     constexpr bool hasUartAuxFunction(Chip::Part c) { return !isRp2040(c); }
 
     struct PwmChannelInfo {
@@ -171,7 +171,7 @@ namespace Kvasir { namespace PinConfig {
     }   // namespace Detail
 
     // The GPIO function select that gives `pin` role `f` of the instance, -1 for none: F1 SPI, F2 UART, F3 I2C, and on
-    // the RP2350 F11 for UART TX/RX on the CTS/RTS pins (the formulas above, from Table 2 / Table 645).
+    // the RP2350 F11 for UART TX/RX on the CTS/RTS pins (the formulas above, from Table 2 / Table 677).
     constexpr int functionSelect(Chip::Part part,
                                  Function   f,
                                  unsigned   instance,

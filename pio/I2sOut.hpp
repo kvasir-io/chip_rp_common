@@ -94,8 +94,8 @@ namespace Kvasir { namespace Pio {
 
             /// The frame rate the divider really produces; 0 in slave mode, where the codec decides.
             /// The divider as the machine is given it (getDiv truncates the fraction, as ClockOut's
-            /// AchievedHz): clockSpeed / (64 x (INT + FRAC / 256)), RP2040 datasheet Table 381 (md
-            /// l.17560), RP2350 Table 995 (md l.46824). Rounding it instead claimed 47998.46 Hz for
+            /// AchievedHz): clockSpeed / (64 x (INT + FRAC / 256)), RP2040 datasheet Table 390 (md
+            /// l.21316), RP2350 Table 1051 (md l.49985). Rounding it instead claimed 47998.46 Hz for
             /// 48 kHz at 125 MHz, where LRCK runs at 48003.07.
             static constexpr double achievedSampleRate = [] {
                 if constexpr(isMaster) {
@@ -202,10 +202,10 @@ namespace Kvasir { namespace Pio {
         ///
         /// A clean restart: stop() leaves up to 8 frames in the joined TX FIFO and a part-sent one in the OSR. The
         /// FIFOs are emptied, the machine's state cleared - SM_RESTART counts the OSR as exhausted (RP2040 datasheet
-        /// 3.2.3.3 md l.15519, RP2350 11.2.4.2 md l.44512) but keeps X (CTRL, RP2040 Table 368 md l.17316, which keeps
-        /// the PC too; RP2350 Table 982 md l.46572) - and the program begun at its first instruction (the master's
+        /// 3.2.3.3 md l.17799, RP2350 11.2.4.2 md l.46217) but keeps X (CTRL, RP2040 Table 377 md l.21036, which keeps
+        /// the PC too; RP2350 Table 1038 md l.49690) - and the program begun at its first instruction (the master's
         /// seeds X) by a forced jump, which with the FIFO empty cannot autopull a stale word (PioQspi's enterPhase,
-        /// RP2040 3.5.4.2 md l.16507). Then the DMA, which fills the FIFO before the machine runs, the stall flag
+        /// RP2040 3.5.4.2 md l.19080). Then the DMA, which fills the FIFO before the machine runs, the stall flag
         /// cleared, the machine enabled: the first frame does not wait, and underrunCount() starts at 0.
         ///
         /// A master begins a new frame at once; a slave begins by finding the frame at the next LRCK high. A slave
@@ -250,8 +250,8 @@ namespace Kvasir { namespace Pio {
         /// Underruns since start(): buffer ends at which the machine had found its TX FIFO empty since the last one -
         /// a refill (the DMA interrupt held off longer than the 8 frames the FIFO holds) came too late and the line
         /// held a bit, an audible glitch. The DMA interrupt reads and clears FDEBUG.TXSTALL ("stalled on empty TX FIFO
-        /// during a blocking PULL, or an OUT with autopull enabled", RP2040 datasheet Table 370 md l.17368, RP2350
-        /// Table 984 md l.46615) for it: at most one a buffer, however long the stall. With no Fill installed the
+        /// during a blocking PULL, or an OUT with autopull enabled", RP2040 datasheet Table 379 md l.21087, RP2350
+        /// Table 1040 md l.49747) for it: at most one a buffer, however long the stall. With no Fill installed the
         /// buffers hold silence, which is no underrun.
         [[nodiscard]] static std::uint32_t underrunCount()
             requires statistics

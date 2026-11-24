@@ -19,12 +19,12 @@ namespace {
 constexpr unsigned sio = 0xd0000000;
 
 #ifdef KVASIR_CHIP_RP2040
-// RP2040 datasheet 2.3.1.7 Table 16
+// RP2040 datasheet 2.3.1.7 Table 17
 constexpr unsigned out = 0x010, outSet = 0x014, outClr = 0x018, outXor = 0x01c;
 constexpr unsigned oe = 0x020, oeSet = 0x024, oeClr = 0x028, oeXor = 0x02c;
 constexpr unsigned hiOut = 0x030, hiOutSet = 0x034, hiOutClr = 0x038, hiOutXor = 0x03c;
 constexpr unsigned hiOe = 0x040, hiOeSet = 0x044, hiOeClr = 0x048, hiOeXor = 0x04c;
-// GPIO_HI_*: QSPI SCLK in bit 0 (Table 19)
+// GPIO_HI_*: QSPI SCLK in bit 0 (Table 20)
 constexpr unsigned qspiSck     = 1U << 0;
 constexpr auto     qspiSckName = std::string_view{"RP SIO QSPI_SCLK, its output level"};
 #else

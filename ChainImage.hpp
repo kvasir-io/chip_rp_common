@@ -64,6 +64,7 @@ namespace Kvasir { namespace Bootrom {
                                          static_cast<std::uint32_t>(partitionWorkareaBytes),
                                          windowBase,
                                          windowBytes));
+            // 1 ms, never 0: a reboot() with no delay does not reboot (erratum RP2350-E30)
             static_cast<void>(
               reboot(RebootFlags::rebootTypeNormal | RebootFlags::noReturnOnSuccess, 1, 0, 0));
             while(true) {

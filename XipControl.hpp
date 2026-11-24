@@ -138,7 +138,7 @@ namespace Kvasir { namespace Flash {
     // Exception: with quadEnableSr2 set (FlashQuadEnable), the bootrom's BBh is upgraded too.
     //
     // The other exception: serial 03h Read Data (M0_RFMT 0x1000, the register's reset value, RP2350 datasheet
-    // Table 1298; M0_RCMD prefix 03h), what the bootrom leaves after it has loaded a RAM image from flash, always
+    // Table 1407; M0_RCMD prefix 03h), what the bootrom leaves after it has loaded a RAM image from flash, always
     // becomes 0Bh Fast Read. 03h has no dummy cycles and is rated well below the timing written here, which runs SCK
     // at up to 100 MHz (fR: 50 MHz W25Q128JV, 9.6 "AC Electrical Characteristics"; 80 MHz PY25Q128HA, 5.3 "AC
     // Characteristics"), so the first byte of a transfer can come out before it is valid (seen as byte 0 of every word
@@ -177,7 +177,7 @@ namespace Kvasir { namespace Flash {
         static constexpr std::uint32_t commandBBh         = 0xBBU;
         static constexpr std::uint32_t continuousModeBits = 0xA0U;
         // Serial reads, every phase on one line: 03h with an 8-bit command and nothing else, 0Bh the same with 8 dummy
-        // bits (8 clocks on one line; M0_RFMT DUMMY_LEN counts 4-bit units, Table 1298)
+        // bits (8 clocks on one line; M0_RFMT DUMMY_LEN counts 4-bit units, Table 1407)
         static constexpr std::uint32_t rfmtSerial03h
           = Kvasir::Detail::qmiAt(Rfmt::prefix_len, Rfmt::PREFIX_LENVal::_8);
         static constexpr std::uint32_t rfmtSerial0Bh
@@ -245,7 +245,7 @@ namespace Kvasir { namespace Flash {
             using Kvasir::Register::writeWhole;
 
             // The fetch that brought us here may still hold the chip select (cooldown: 64 x COOLDOWN clk_sys cycles
-            // plus half an SCK period, COOLDOWN at most 3, RP2350 datasheet M0_TIMING, md l.60453): let it expire, then
+            // plus half an SCK period, COOLDOWN at most 3, RP2350 datasheet M0_TIMING, md l.66422): let it expire, then
             // the QMI is idle. 1024 cycles: what the 256 turns of the loop here before took at least.
             Kvasir::Core::spinCycles<1024>();
             writeWhole(QMI::M0_TIMING::FULLREGISTER, timing);
@@ -303,7 +303,7 @@ namespace Kvasir { namespace Flash {
 #ifdef KVASIR_CHIP_RP2350
         // Where the RP2350's boot ROM leaves the XIP setup function (boot2's successor) on a flash boot: the base of
         // boot RAM, at most 256 bytes, position-independent, never executable there (RP2350 datasheet 5.2.7
-        // "Flash boot", md l.19373-19379; BOOTRAM_BASE 0x400e0000, l.1551 - the SVD's BOOTRAM block). Memory, not a
+        // "Flash boot", md l.21520-21526; BOOTRAM_BASE 0x400e0000, l.1645 - the SVD's BOOTRAM block). Memory, not a
         // register: read as a 64-word array.
         static constexpr std::uintptr_t xipSetupFunctionAddress
           = Kvasir::Peripheral::BOOTRAM::Registers<>::baseAddr;
@@ -465,7 +465,7 @@ namespace Kvasir { namespace Detail {
     // the core locks up.
     //
     // SSI SR: TFNF, RFNE; DR0 the FIFO's data word (RP2040 datasheet "SSI: SR Register" / "SSI: DR0 Register", md
-    // l.28208-28232, l.28490). GPIO_QSPI_SS_CTRL.OUTOVER: 2 drives the pad low, 3 high (md l.14158-14163).
+    // l.33171-33191, l.33485). GPIO_QSPI_SS_CTRL.OUTOVER: 2 drives the pad low, 3 high (md l.16242).
     [[KVASIR_RAM_FUNC_ATTRIBUTES]] static inline void
     flashDoCmdImpl(Flash::XipDisabler& xipDisabler,
                    std::byte const*    tx,

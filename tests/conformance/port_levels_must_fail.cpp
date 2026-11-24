@@ -111,7 +111,7 @@ struct Extra {
 }
 
 #elif PORT_FAIL == 8
-// a QSPI pin's level through GPIO_HI_OUT_SET and _CLR: SCLK (RP2040 bit 0, Table 19) / SCK (RP2350 bit 26, Table 22)
+// a QSPI pin's level through GPIO_HI_OUT_SET and _CLR: SCLK (RP2040 bit 0, Table 20) / SCK (RP2350 bit 26, Table 22)
     #ifdef KVASIR_CHIP_RP2040
 constexpr unsigned qspiSck = 1U << 0;
     #else

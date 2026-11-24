@@ -1,7 +1,7 @@
-// The RP watchdog's tick and LOAD (WatchdogMath.hpp) against the datasheets: LOAD is 24 bits (RP2350 Table 1249, md
-// l.58285-58290; RP2040 Table 547, md l.25591-25597), the RP2040 counter goes down twice per tick (erratum RP2040-E1,
-// md l.29693-29698: LOAD = 2 x ticks, ~8.39 s at a 1 us tick), the tick divider is nine bits (RP2350 Table 631, md
-// l.28726-28731; RP2040 Table 550, md l.25639-25647). Building is the test (static_assert); the refusals are
+// The RP watchdog's tick and LOAD (WatchdogMath.hpp) against the datasheets: LOAD is 24 bits (RP2350 Table 1360, md
+// l.64174-64183; RP2040 Table 568, md l.30243-30252), the RP2040 counter goes down twice per tick (erratum RP2040-E1,
+// md l.34771-34773: LOAD = 2 x ticks, ~8.39 s at a 1 us tick), the tick divider is nine bits (RP2350 Table 663, md
+// l.31840-31847; RP2040 Table 571, md l.30304-30312). Building is the test (static_assert); the refusals are
 // bad/watchdog_*.cpp.
 #include "WatchdogMath.hpp"
 

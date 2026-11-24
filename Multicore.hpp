@@ -97,11 +97,11 @@ template<typename I = Kvasir::Interrupt>
 // 0's NMI can: the NMI ignores PRIMASK and pre-empts every other exception (RP2350 datasheet 3.2.1), and the handler
 // here parks core 0 until the reboot resets it.
 //
-// The line is IO_IRQ_QSPI (RP2040 IRQ 14, datasheet 2.3.2 Table 80; RP2350 IRQ 23, 3.2 Table 95). Core 0's copy of it
-// is forced by IO_QSPI PROC0_INTF (RP2040 2.19.6.2 Table 331, RP2350 9.11.2 Table 843), which core 1 can write; nothing
+// The line is IO_IRQ_QSPI (RP2040 IRQ 14, datasheet 2.3.2 Table 81; RP2350 IRQ 23, 3.2 Table 95). Core 0's copy of it
+// is forced by IO_QSPI PROC0_INTF (RP2040 2.19.6.2 Table 339, RP2350 9.11.2 Table 875), which core 1 can write; nothing
 // else drives it, as no Kvasir image enables an interrupt on the flash pins (PROC0_INTE stays 0). The routing is core
-// 0's NMI mask: RP2040 SYSCFG PROC0_NMI_MASK (2.21.2 Table 354; chip-wide, FirstInitStep clears it), RP2350 EPPB
-// NMI_MASK0 (3.7.5.1 Table 363; core-local, so core 0 writes it itself, reset by a warm reset of that core). Armed by
+// 0's NMI mask: RP2040 SYSCFG PROC0_NMI_MASK (2.21.2 Table 362; chip-wide, FirstInitStep clears it), RP2350 EPPB
+// NMI_MASK0 (3.7.5.1 Table 369; core-local, so core 0 writes it itself, reset by a warm reset of that core). Armed by
 // core 0 before it launches core 1 (SecondaryCore through SecondaryCoreInit::armOtherCoreStop), whose list also puts
 // onNmi() into core 0's NMI vector (SecondaryCoreInit::PrimaryIsr). Another NMI (the RP2350's RCP integrity check,
 // 3.2.1) finds the force bit clear and ends as the unhandled-interrupt panic it was before.
@@ -160,8 +160,8 @@ struct Core0Park {
 // RP2040's flash_do_cmd). A core 1 that fetches from flash then reads junk or stalls the QMI; pico-sdk's
 // multicore_lockout asks the other core over the SIO FIFO, which an application here may own. This takes the line
 // Core0Park takes, mirrored: core 0 forces core 1's copy of IO_IRQ_QSPI (IO_QSPI PROC1_INTF, RP2040 datasheet 2.19.6.2
-// Table 334, RP2350 9.11.2 Table 846), routed to core 1's NMI (RP2040 SYSCFG PROC1_NMI_MASK, 2.21.2 Table 355; RP2350
-// EPPB NMI_MASK0, 3.7.5.1 Table 363, core-local: core 1 writes its own), and core 1 waits in onNmi(), from RAM, until
+// Table 339, RP2350 9.11.2 Table 878), routed to core 1's NMI (RP2040 SYSCFG PROC1_NMI_MASK, 2.21.2 Table 363; RP2350
+// EPPB NMI_MASK0, 3.7.5.1 Table 369, core-local: core 1 writes its own), and core 1 waits in onNmi(), from RAM, until
 // core 0 lets go. An NMI also takes a core 1 that masks its interrupts (RP2350 datasheet 3.2.1: it ignores PRIMASK
 // and pre-empts every other exception), which a FIFO interrupt would wait for.
 //

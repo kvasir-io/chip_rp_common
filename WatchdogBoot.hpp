@@ -2,7 +2,7 @@
 // The boot ROM's watchdog boot vector, the same protocol on both chips: SCRATCH4 the magic 0xb007c0d3, SCRATCH5 the
 // entry point XORed with -magic, SCRATCH6 the stack pointer, SCRATCH7 the entry point (Thumb bit set). On a non-POR/BOR
 // reset the ROM checks both magic words and zeroes SCRATCH4 before it transfers control, so a vector is good for one
-// boot (RP2040 datasheet 2.8.1.1, md l.6308-6320; RP2350 datasheet 5.2.4, md l.19242-19262).
+// boot (RP2040 datasheet 2.8.1.1, md l.7484-7496; RP2350 datasheet 5.2.4, md l.21395-21407).
 //
 // Who owns which WATCHDOG scratch word:
 //   SCRATCH4..7  this vector (CoreResetGuard arms it, Rp::watchdogReboot() disarms it)

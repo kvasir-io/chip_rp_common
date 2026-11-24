@@ -1,6 +1,6 @@
-// The RP I2C SCL counts (I2CMath.hpp) against the datasheets (RP2350 12.2.14.1, md l.49439-49451 and Figure 90 l.49482;
-// RP2040 4.3.14.1, md l.21550-21562): HCNT > SPKLEN + 5, LCNT > SPKLEN + 7, 16-bit counts, a period of
-// (HCNT + SPKLEN + 7) + (LCNT + 1) ic_clk cycles; SPKLEN the 50 ns spike length rounded up (12.2.11, md l.49326). Values
+// The RP I2C SCL counts (I2CMath.hpp) against the datasheets (RP2350 12.2.14.1, md l.53063-53075 and Figure 90 l.53108;
+// RP2040 4.3.14.1, md l.26014-26026): HCNT > SPKLEN + 5, LCNT > SPKLEN + 7, 16-bit counts, a period of
+// (HCNT + SPKLEN + 7) + (LCNT + 1) ic_clk cycles; SPKLEN the 50 ns spike length rounded up (12.2.11, md l.52948). Values
 // at the clocks the firmwares use, every rate a grid of clocks allows, the per-device clockTiming(); the refusals are
 // bad/i2c_*.cpp. Building is the test (static_assert).
 #include "I2CMath.hpp"

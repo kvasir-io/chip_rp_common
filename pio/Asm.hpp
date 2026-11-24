@@ -20,7 +20,7 @@
 // what appears in symbols and error messages, instead of the whole assembled value.
 //
 // Standalone on purpose (std headers only): a host compiler checks it without the chip package.
-// Encodings: RP2350 datasheet 11.4 (Table 980 and 11.4.2-11.4.12); the RP2040's PIO (RP2040
+// Encodings: RP2350 datasheet 11.4 (Table 1014 and 11.4.2-11.4.12); the RP2040's PIO (RP2040
 // datasheet 3.4) has the same encodings minus the forms marked v1 below. pioasm (pico-sdk 2.3.1)
 // is the model for the directives, the names and the checks; the host tests (chip_rp_common/tests)
 // check every form against the datasheet.

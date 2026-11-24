@@ -6,7 +6,7 @@
 //     using ImageCheck = Kvasir::ImageCheck::Checker<Kvasir::ImageCheck::RpStream<HW::Dma, HW::Dma::Channel::ch3>,
 //                                                    Kvasir::ImageCheck::EveryTurn<4096>>;
 //
-// The stream (Xip.hpp; RP2040 datasheet 2.6.3.4 md l.5986, RP2350 4.4.3 md l.18043): STREAM_ADDR takes the XIP
+// The stream (Xip.hpp; RP2040 datasheet 2.6.3.4 md l.7153, RP2350 4.4.3 md l.20148): STREAM_ADDR takes the XIP
 // address of the first word, STREAM_CTR the word count (bits 21:0), the flash reads run in the background at lower
 // priority than the core's XIP fetches; the FIFO raises the xip_stream DREQ and the DMA reads it through the
 // auxiliary port. The sniffer's accumulator (SNIFF_DATA) persists between transfers, so a pass is one armSniffer and
@@ -17,7 +17,7 @@
 // Synchronous: chunk() waits for the channel (polled BUSY, so it works with interrupts masked and with a DmaBase
 // without callback slots), so no stream is in flight when it returns and no flash writer on this core can meet one.
 // A channel that does not finish in TimeoutUs is aborted (RP2040-E8's workaround after clearing STREAM_CTR: one
-// dummy read of the uncached window, RP2040 datasheet errata md l.29710-29722) and the chunk fails: the checker
+// dummy read of the uncached window, RP2040 datasheet errata md l.34781-34789) and the chunk fails: the checker
 // drops the pass instead of judging it.
 //
 // A pass keeps its sum in the sniffer across turns, so nothing else may use the sniffer while a pass runs: listed

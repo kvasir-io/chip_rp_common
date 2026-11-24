@@ -201,7 +201,7 @@ struct Alarm {
     using duration   = typename TimerClock::duration;
     using time_point = typename TimerClock::time_point;
 
-    // The comparator matches the counter's low 32 bits (RP2040 4.6, md l.25040; RP2350 12.8, md l.57654) and armRaw's
+    // The comparator matches the counter's low 32 bits (RP2040 4.6, md l.29434; RP2350 12.8, md l.63263) and armRaw's
     // "already behind" test covers half the range: a wake further ahead than this is clamped (Kvasir::Executor).
     static constexpr auto maxAhead = std::chrono::microseconds{(std::int64_t{1} << 31) - 1'000'000};
 
@@ -211,8 +211,8 @@ struct Alarm {
     static constexpr std::uint32_t bit = 1U << N;
 
 private:
-    // ALARMn, and alarm n's bit of INTE / INTR / INTF: bit n (RP2040 datasheet Table 542, md l.25389; RP2350
-    // datasheet Table 1244, md l.58055)
+    // ALARMn, and alarm n's bit of INTE / INTR / INTF: bit n (RP2040 datasheet Table 563, md l.29998; RP2350
+    // datasheet Table 1355, md l.63878)
     static constexpr auto alarmField() {
         using Alarms = brigand::list<typename Regs::ALARM0,
                                      typename Regs::ALARM1,

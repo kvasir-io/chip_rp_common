@@ -6,8 +6,8 @@
 // (detail::clockInitFailed). A TIMER still held in reset reads what a held block returns (neither datasheet says what).
 //
 // The raw pair, TIMERAWH / TIMERAWL ("Raw read from bits 63:32 / 31:0 of time (no side effects)", RP2350 datasheet
-// 12.8.2 md l.57646 and Tables 1237/1238 md l.57921-57942; RP2040 datasheet 4.6.2 md l.25032 and Tables 537/538 md
-// l.25296-25312): no latch, so any core and any context may read it; TIMELR/TIMEHR would latch the high word for the
+// 12.8.2 md l.63255 and Tables 1348/1349 md l.63728-63746; RP2040 datasheet 4.6.2 md l.29426 and Tables 558/559 md
+// l.29894-29912): no latch, so any core and any context may read it; TIMELR/TIMEHR would latch the high word for the
 // next reader. High, low, high: on a carry between the reads the low word is read again with the second high word -
 // three or four reads, no loop (this runs on a fatal path, also with a TIMER that does not count).
 #include "kvasir/Common/Tags.hpp"

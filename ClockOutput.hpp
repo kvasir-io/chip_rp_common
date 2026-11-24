@@ -553,8 +553,8 @@ namespace Kvasir { namespace Clocks {
             using namespace Kvasir::Register;
             using Selected
               = Clk::CLK_SYS_SELECTED;   // no lambda for the reads: gcc at -Og leaves one in flash
-            // CLK_SYS_SELECTED is one-hot over CLK_SYS_CTRL.SRC (RP2040 datasheet Table 225, RP2350 datasheet
-            // Table 561): bit n is SRC value n, as clock_config.hpp's selectedIs<> waits read it
+            // CLK_SYS_SELECTED is one-hot over CLK_SYS_CTRL.SRC (RP2040 datasheet Table 226, RP2350 datasheet
+            // Table 593): bit n is SRC value n, as clock_config.hpp's selectedIs<> waits read it
             using Src                         = Clk::CLK_SYS_CTRL::SRCVal;
             constexpr std::uint32_t selClkRef = 1U << std::to_underlying(Src::clk_ref);
 

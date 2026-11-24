@@ -19,8 +19,9 @@ struct Kvasir::Register::CpuHzCeiling<Kvasir::Tag::User> {
 namespace Kvasir::Chip {
 // Clocks::XoscDelay's startup delay, XOSC.STARTUP.DELAY (clock_config.hpp detail::enableCrystal): what STATUS.STABLE
 // waits for, since nothing in the XOSC measures the oscillation. 64 ms is pico-sdk's longest documented setting (1 ms
-// times PICO_XOSC_STARTUP_DELAY_MULTIPLIER 64, which boards with a slow-starting crystal use). The reset value, ~4 ms
-// at 12 MHz, was too short for a slow-starting crystal after a power-on or a RUN reset; the default,
+// times PICO_XOSC_STARTUP_DELAY_MULTIPLIER 64, which boards with a slow-starting crystal use). The reset value - a
+// mask-programmed tiecell, "undef" since RP2350 datasheet release 9 and RP2040 release 13 (0xc4, ~4 ms at 12 MHz, in
+// the releases before) - was too short for a slow-starting crystal after a power-on or a RUN reset; the default,
 // Clocks::XoscMeasured, waits for the crystal itself instead.
 inline constexpr std::uint32_t xoscStartupMs = 64;
 // XOSC.STATUS.stable: the startup delay (Clocks::XoscStartupConfig's startupMs) counts
@@ -48,11 +49,11 @@ using ResetDoneBound = Kvasir::Register::Bound::Polls<1'000 * Register::pollMarg
 // onRingOscillator()'s divisor (<= 8) on top - 100 us covers /64.
 using ClkSelectedBound = Register::MicrosecondsBound<100>;
 // POWMAN VREG.UPDATE_IN_PROGRESS (RP2350): "set while the regulator's operating mode or output voltage are being
-// updated" (datasheet 6.3.2, md l.22847), no time given; a choice: 100 000 polls, some ms on the ROSC.
+// updated" (datasheet 6.3.2, md l.25339), no time given; a choice: 100 000 polls, some ms on the ROSC.
 using VregUpdateBound = Kvasir::Register::Bound::Polls<100'000>;
 // POWMAN SEQ_CFG.USING_FAST_POWCK reading 0 after SYSCFG.AUXCTRL bit 0 forced POWMAN onto the LPOSC (RP2350,
-// chip/WatchdogDomains.hpp forcePowmanOnLposc): the datasheet states no time (Table 1317 md l.61148, Table 491
-// md l.23609). A choice: what it bounds is the number of SEQ_CFG reads, 133 000 on the RP2350 (1 000 us counted at
+// chip/WatchdogDomains.hpp forcePowmanOnLposc): the datasheet states no time (Table 1435 md l.67304, Table 523
+// md l.26186). A choice: what it bounds is the number of SEQ_CFG reads, 133 000 on the RP2350 (1 000 us counted at
 // the 266 MHz CpuHzCeiling at minCyclesPerPoll, times the default pollMargin 2) - 1 ms only at that clock with
 // 4-cycle polls. Each poll is a POWMAN register read, slower than 4 cycles, and the reset path may run below the
 // ceiling, so the real give-up time is longer than 1 ms, never shorter. 1 ms was picked as the time the boot ROM's

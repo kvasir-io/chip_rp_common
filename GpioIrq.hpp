@@ -165,8 +165,8 @@ struct GpioPinEdgesOn {
                                                        brigand::list<>>>;
 
     // Stale edges from before boot or before the pad was configured. INTR's register type marks
-    // every bit write-ignored-if-zero (edges WC, levels RO: RP2040 datasheet Table 286, RP2350
-    // Table 758), so the reset is one plain store of the pin's edge bits: no read, no other pin's
+    // every bit write-ignored-if-zero (edges WC, levels RO: RP2040 datasheet Table 287, RP2350
+    // Table 790), so the reset is one plain store of the pin's edge bits: no read, no other pin's
     // pending edge written back.
     static constexpr std::uint32_t edgeBits = (Nvic::isNullHandler<OnFalling> ? 0U : Falling::mask)
                                             | (Nvic::isNullHandler<OnRising> ? 0U : Rising::mask);

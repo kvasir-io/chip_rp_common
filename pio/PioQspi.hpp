@@ -69,7 +69,7 @@ namespace Kvasir { namespace Display {
             static constexpr double readDiv{static_cast<double>(Config::clockSpeed)
                                             / (2.0 * static_cast<double>(Config::readBaudRate))};
 
-            // SMx_CLKDIV is a 16.8 divider, INT 31:16 and FRAC 15:8 (RP2350 datasheet Table 995).
+            // SMx_CLKDIV is a 16.8 divider, INT 31:16 and FRAC 15:8 (RP2350 datasheet Table 1051).
             static_assert(writeDiv >= 1.0 && writeDiv < 65536.0,
                           "baudRate unreachable from clockSpeed with a 16.8 PIO divider");
             static_assert(readDiv >= 1.0 && readDiv < 65536.0,
@@ -206,8 +206,8 @@ namespace Kvasir { namespace Display {
         /// Point the stopped state machine at an entry point, its FIFOs empty. SM_RESTART leaves the
         /// PC alone, hence the forced jmp after it. The FIFOs are emptied first: a failed or aborted
         /// payload leaves words in the TX FIFO, and with autopull on every non-OUT cycle - the forced
-        /// jmp too - refills an exhausted OSR from it (RP2040 datasheet 3.5.4.2, md l.16507; RP2350
-        /// 11.5.4.2, md l.45705), so the next frame shifted a stale byte out ahead of its own.
+        /// jmp too - refills an exhausted OSR from it (RP2040 datasheet 3.5.4.2, md l.19080; RP2350
+        /// 11.5.4.2, md l.47759), so the next frame shifted a stale byte out ahead of its own.
         static void enterPhase(unsigned entry) {
             setEnabled(false);
             clearFifos();

@@ -8,8 +8,8 @@
 // bus reset (Device::busReset).
 //
 // The device announces itself by its D+ pull-up ("the DP pin is pulled up to indicate to the host that a Full Speed
-// device has been connected", RP2040 datasheet 4.1.2 md l.17983; SIE_CTRL.PULLUP_EN, RP2040 md l.18781, RP2350 md
-// l.56582): released, the host sees the device go; set again after `pause`, it sees a new device and enumerates it.
+// device has been connected", RP2040 datasheet 4.1.2 md l.22070; SIE_CTRL.PULLUP_EN, RP2040 md l.23026, RP2350 md
+// l.62174): released, the host sees the device go; set again after `pause`, it sees a new device and enumerates it.
 // Registers only (SIE_CTRL through the field API; the controller's interrupt handler does not write PULLUP_EN), from
 // thread mode.
 #include "../DegradedBoot.hpp"   // the hook Clocks::AfterSwitchUp

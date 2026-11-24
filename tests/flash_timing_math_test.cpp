@@ -1,5 +1,5 @@
 // The QMI flash timing (FlashTimingMath.hpp) against the RP2350 datasheet's Mx_TIMING fields (12.14, md
-// l.60486-60489): CLKDIV [7:0] 1..255 encoded directly (this package never goes below 2), RXDELAY [10:8] three bits
+// l.66438-66441): CLKDIV [7:0] 1..255 encoded directly (this package never goes below 2), RXDELAY [10:8] three bits
 // of half clk_sys cycles, MIN_DESELECT [16:12] five bits. The sample delay is round(7.5 ns x 2 x clk_sys), at least 1
 // (clock_config.hpp's choice). Building is the test (static_assert); the refusals are bad/flash_*.cpp.
 #include "FlashTimingMath.hpp"

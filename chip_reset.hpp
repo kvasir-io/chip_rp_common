@@ -24,14 +24,14 @@ namespace Kvasir { namespace PM {
     // read-only (ResetCauseRules.hpp): after a reset of the cores alone its bits are an earlier boot's, which
     // `chip_reset_earlier` says (bit 0, unused by CHIP_RESET); on the RP2040 `cores_only` (bit 1, unused too) says
     // that the reset was of the cores alone (the mark's CoresOnly, ResetCauseRules.hpp).
-    // Values are the RP2350 CHIP_RESET bit positions (POWMAN, datasheet Table 489); wd_timer/wd_force
-    // come from WATCHDOG::REASON (Table 1250) and use bits 2 and 3, which CHIP_RESET leaves unused; RP2350
+    // Values are the RP2350 CHIP_RESET bit positions (POWMAN, datasheet Table 521); wd_timer/wd_force
+    // come from WATCHDOG::REASON (Table 1361) and use bits 2 and 3, which CHIP_RESET leaves unused; RP2350
     // `reason_carried` (bit 4, unused too) says they are REASON as a boot vector routine found it before its own
     // watchdog reset (carryReasonAcrossReset below).
     // had_watchdog_reset_rsm is the datasheet's HAD_WATCHDOG_RESET_PSM (bit 28; the SVD says RSM).
-    // On the RP2040 the three bits of VREG_AND_CHIP_RESET.CHIP_RESET (RP2040 datasheet Table 191)
+    // On the RP2040 the three bits of VREG_AND_CHIP_RESET.CHIP_RESET (RP2040 datasheet Table 192)
     // map onto had_por (HAD_POR: power-on or brown-out), had_run_low (HAD_RUN) and had_rescue
-    // (HAD_PSM_RESTART: the debugger's rescue restart), REASON is the same register (Table 548).
+    // (HAD_PSM_RESTART: the debugger's rescue restart), REASON is the same register (Table 569).
     // A set of bits: flag_enum tells the analyzer that an OR of enumerators is a value of the type.
     enum class [[clang::flag_enum]] ResetSource : std::uint32_t {
         none                        = 0,
@@ -91,7 +91,7 @@ namespace Kvasir { namespace PM {
         using WD         = Kvasir::Peripheral::WATCHDOG::Registers<>;
         auto const found = get<0>(apply(read(WD::SCRATCH1::FULLREGISTER)));
 #ifdef KVASIR_CHIP_RP2350
-        // SYSRESETREQ clears REASON here (Table 1250): nothing a reset of the cores alone could be taken for
+        // SYSRESETREQ clears REASON here (Table 1361): nothing a reset of the cores alone could be taken for
         constexpr bool coresOnly = false;
 #else
         // a reset of the cores alone leaves the CLOCKS block on the image's sources (ResetCauseRules.hpp)
@@ -221,7 +221,7 @@ namespace Kvasir { namespace PM {
                     .hadHzdSysResetReq      = chipReset[ChipReset::had_hzd_sys_reset_req] != 0,
                     .hadWatchdogResetRsm    = chipReset[ChipReset::had_watchdog_reset_rsm] != 0};
 #else
-            // RP2040: REASON (datasheet Table 548) and CHIP_RESET in VREG_AND_CHIP_RESET (Table 191)
+            // RP2040: REASON (datasheet Table 569) and CHIP_RESET in VREG_AND_CHIP_RESET (Table 192)
             using ChipReset      = Kvasir::Peripheral::VREG_AND_CHIP_RESET::Registers<>::CHIP_RESET;
             auto const chipReset = apply(read(ChipReset::had_psm_restart),
                                          read(ChipReset::had_run),

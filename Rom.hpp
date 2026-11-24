@@ -2,6 +2,7 @@
 // The RP boot ROM's function table: the lookup (RomFunctions) and the plain wrappers of the ROM calls the drivers use,
 // with their flag words.
 #include <cassert>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <kvasir/Register/Memory.hpp>
@@ -82,13 +83,19 @@ namespace Kvasir { namespace RomFunctions {
         return RomFunctions::call<'G', 'S', rom_get_sys_info>(outBuffer, outBufferWordSize, flags);
     }
 
+    /// reboot()'s delay: whole milliseconds, 32 bits as the ROM takes them.
+    using RebootDelay = std::chrono::duration<std::uint32_t, std::milli>;
+
+    /// The boot ROM's reboot() (RP2350 datasheet 5.4.8.24), the delay in whole milliseconds. A delay of 0 does not
+    /// reboot (erratum RP2350-E30, datasheet D.2.13: "Pass delay_ms = 1 instead"): 0 goes out as 1 ms, as pico-sdk's
+    /// wrappers do since 2.3.0.
     static inline int reboot(std::uint32_t flags,
-                             std::uint32_t delayMs,
+                             RebootDelay   delay,
                              std::uint32_t p0,
                              std::uint32_t p1) {
         using rom_reboot
           = int (*)(std::uint32_t flags, std::uint32_t delayMs, std::uint32_t p0, std::uint32_t p1);
-
+        std::uint32_t const delayMs = delay.count() == 0U ? 1U : delay.count();
         return RomFunctions::call<'R', 'B', rom_reboot>(flags, delayMs, p0, p1);
     }
 

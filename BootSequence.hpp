@@ -6,8 +6,8 @@
 //   Core::startup()
 //   Multicore::resetCore1()        before this image touches RAM: a debugger's flash-and-reset or a SYSRESETREQ
 //                                  restarts core 0 only, and a core 1 the image before launched keeps running out of
-//                                  the RAM this one is about to fill (PSM FRCE_OFF.PROC1: RP2040 datasheet Table 198,
-//                                  RP2350 datasheet Table 531 - the one FRCE_OFF bit erratum RP2350-E19 allows to set)
+//                                  the RAM this one is about to fill (PSM FRCE_OFF.PROC1: RP2040 datasheet Table 199,
+//                                  RP2350 datasheet Table 563 - the one FRCE_OFF bit erratum RP2350-E19 allows to set)
 //   Traits::afterCore1Parked()     RP2040: the XIP cache flush through the boot ROM, watchdog off; RP2350: watchdog
 //                                  tick, CPACR, RCP salt, watchdog off unless a TBYB trial, EXTEXCLALL
 //   Traits::holdBlocksInReset()    every block of the chip's table (chip/Blocks.hpp) into reset, the rest kept

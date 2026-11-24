@@ -121,7 +121,7 @@ struct ExecuteSeam<
 
 // ---- the SIO's shared states (Register::SharedState; the top of this file says why) ----
 namespace Kvasir::Rp::SioSeam {
-// RP2040 datasheet 2.3.1.7 Table 16, RP2350 datasheet 3.1.11 Table 17: the SIO at 0xd0000000 (SIO_BASE); its GPIO
+// RP2040 datasheet 2.3.1.7 Table 17, RP2350 datasheet 3.1.11 Table 17: the SIO at 0xd0000000 (SIO_BASE); its GPIO
 // registers from 0x010 to 0x04c, each state's own register (GPIO_OUT, GPIO_OE, GPIO_HI_OUT, GPIO_HI_OE) with its
 // SET, CLR and XOR registers above it. A state is its own register's address, the lowest of its four (SharedState's
 // contract, Register/Exec.hpp)
@@ -130,7 +130,7 @@ inline constexpr unsigned firstState  = 0x010;
 inline constexpr unsigned statesEnd   = 0x050;
 
 #ifdef KVASIR_CHIP_RP2040
-// RP2040 Table 16: GPIO_OUT 0x010, _SET 0x014, _CLR 0x018, _XOR 0x01c; GPIO_OE 0x020..0x02c; GPIO_HI_OUT (the QSPI
+// RP2040 Table 17: GPIO_OUT 0x010, _SET 0x014, _CLR 0x018, _XOR 0x01c; GPIO_OE 0x020..0x02c; GPIO_HI_OUT (the QSPI
 // pins) 0x030..0x03c; GPIO_HI_OE 0x040..0x04c - a state's four registers next to each other
 constexpr unsigned stateOf(unsigned address) {
     if(address < baseAddress + firstState || address >= baseAddress + statesEnd || address % 4 != 0)
@@ -146,7 +146,7 @@ constexpr bool isLevel(unsigned state) {
 
 constexpr bool isHighBank(unsigned state) { return state - baseAddress >= 0x030; }
 
-// a GPIO_HI_* bit: QSPI SCLK, SSn, SD0..SD3 in bits 0..5 (RP2040 Table 19, GPIO_HI_IN; Table 28, GPIO_HI_OUT)
+// a GPIO_HI_* bit: QSPI SCLK, SSn, SD0..SD3 in bits 0..5 (RP2040 Table 20, GPIO_HI_IN; Table 29, GPIO_HI_OUT)
 consteval std::string_view highPinName(unsigned bit) {
     constexpr std::array<std::string_view, 6> names{"QSPI_SCLK",
                                                     "QSPI_SS",

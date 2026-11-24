@@ -29,7 +29,7 @@ namespace Kvasir { namespace Powman {
 
     namespace Detail {
         // A 16-bit POWMAN register (XOSC_FREQ_KHZ_*, SET_TIME_*, ALARM_TIME_*): the password key field and the
-        // value's field cover the word, so it is one store with no read (RP2350 datasheet 6.4, md l.23076: every
+        // value's field cover the word, so it is one store with no read (RP2350 datasheet 6.4, md l.25586: every
         // protected write carries 0x5AFE in bits 31:16).
         template<typename Reg,
                  typename Field>
@@ -79,9 +79,13 @@ namespace Kvasir { namespace Powman {
         }
 
         // Stop, pick the tick source, start. The 1 kHz tick from the crystal needs its
-        // frequency in kHz (16.16); the LPOSC's is whatever the oscillator does.
+        // frequency in kHz (16.16); the LPOSC's is whatever the oscillator does. Setting TIMER.RUN loads the counter
+        // from SET_TIME (RP2350 datasheet 6.4, POWMAN TIMER.RUN; pico-sdk's powman_timer_pause): the count the
+        // stopped timer holds - kept across a reset that leaves POWMAN alone - goes there first, or the restart falls
+        // back to the last set() (an RP2350 the boot ROM rebooted came back 2 s behind its last reading).
         static void runtimeInit() {
             timerWrite<false>();   // stop, so the source can change
+            writeSetTime(raw());   // stopped: the count holds still
             if constexpr(UseCrystal) {
                 Detail::write16<typename Regs::XOSC_FREQ_KHZ_INT>(
                   Regs::XOSC_FREQ_KHZ_INT::xosc_freq_khz_int,
@@ -93,7 +97,7 @@ namespace Kvasir { namespace Powman {
             timerWrite<false>(sourceTrigger());
             timerWrite<true>(sourceTrigger());
             if constexpr(UseCrystal) {
-                // "may take up to 1 tick cycle (1ms in normal operation)" (RP2350 datasheet 12.10.5.3, md l.58487)
+                // "may take up to 1 tick cycle (1ms in normal operation)" (RP2350 datasheet 12.10.5.3, md l.64393)
                 Kvasir::Register::waitUntil<Kvasir::Register::MicrosecondsBound<3'000>>(
                   [] { return get<0>(apply(read(Regs::TIMER::using_xosc))) != 0; });
             }
@@ -116,10 +120,16 @@ namespace Kvasir { namespace Powman {
             }
         }
 
-        /// Set the counter (stopped for the write, then running again).
+        /// Set the counter (stopped for the write, then running again: RUN loads SET_TIME).
         static void set(std::chrono::milliseconds t) {
-            auto const v = static_cast<std::uint64_t>(t.count());
             timerWrite<false>(sourceTrigger());   // run clear: stopped
+            writeSetTime(static_cast<std::uint64_t>(t.count()));
+            timerWrite<true>(sourceTrigger());
+        }
+
+        /// SET_TIME, the count the next TIMER.RUN loads: only while the timer is stopped ("You must not write to the
+        /// SET_TIME_x registers when the timer is running", POWMAN TIMER.RUN).
+        static void writeSetTime(std::uint64_t v) {
             Detail::write16<typename Regs::SET_TIME_15TO0>(Regs::SET_TIME_15TO0::set_time_15to0,
                                                            static_cast<std::uint32_t>(v));
             Detail::write16<typename Regs::SET_TIME_31TO16>(Regs::SET_TIME_31TO16::set_time_31to16,
@@ -128,7 +138,6 @@ namespace Kvasir { namespace Powman {
                                                             static_cast<std::uint32_t>(v >> 32));
             Detail::write16<typename Regs::SET_TIME_63TO48>(Regs::SET_TIME_63TO48::set_time_63to48,
                                                             static_cast<std::uint32_t>(v >> 48));
-            timerWrite<true>(sourceTrigger());
         }
 
         // -- the alarm, used by Alarm<> below -------------------------------------------
@@ -189,8 +198,9 @@ namespace Kvasir { namespace Powman {
         static constexpr auto initStepPeripheryEnable = list(Nvic::makeEnable(NvicIndex{}));
 
         // Only POR, BOR, the RUN pin and a few debugger/watchdog sources reset POWMAN (RP2350
-        // datasheet 7.3.1 Table 528); a system reset - SYSRESETREQ, as after a flash - keeps the
-        // timer, its alarm and INTE as the image before left them. That alarm may still be
+        // datasheet 7.3.1 Table 560); AIRCR.SYSRESETREQ, as after a flash, resets only the core
+        // that asserts it (3.7.5 Table 209) and keeps the timer, its alarm and INTE as the image
+        // before left them. That alarm may still be
         // armed, or have fired, with INTE.TIMER on: the interrupt would call Callback the moment
         // the NVIC enables it, before this image armed anything (a periodic user re-arming from
         // its own deadline then counts the whole wall time as missed periods). Disarmed, flag

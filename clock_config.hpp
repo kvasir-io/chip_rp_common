@@ -217,8 +217,8 @@ namespace Kvasir { namespace DefaultClockSettings {
     using Provides = Clocks::DefaultProvides<ClockSpeed, CrystalSpeed>;
 
     namespace Detail {
-        // CLK_x_SELECTED == 1 << src, one decoded bit per CTRL SRC value (RP2040 datasheet Tables 222/225, RP2350
-        // Tables 558/561), as a wait condition on the register's one field; may read 0 mid-switch.
+        // CLK_x_SELECTED == 1 << src, one decoded bit per CTRL SRC value (RP2040 datasheet Tables 223/226, RP2350
+        // Tables 590/593), as a wait condition on the register's one field; may read 0 mid-switch.
         template<auto Selected, unsigned Src>
         inline constexpr auto selectedIs
           = Kvasir::Register::FieldValue<std::remove_cvref_t<decltype(Selected)>,
@@ -309,7 +309,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         }
 
         // XOSC.STARTUP.DELAY for Ms: what STATUS.STABLE waits for, in 256 crystal periods (XOSC.STARTUP, RP2040
-        // Table 262). pico-sdk's formula (hardware_xosc/xosc.c), its 1 ms times PICO_XOSC_STARTUP_DELAY_MULTIPLIER
+        // Table 263). pico-sdk's formula (hardware_xosc/xosc.c), its 1 ms times PICO_XOSC_STARTUP_DELAY_MULTIPLIER
         // rounded the same way.
         template<auto          CrystalSpeed,
                  std::uint32_t Ms>
@@ -419,7 +419,7 @@ namespace Kvasir { namespace DefaultClockSettings {
                 return true;
             } else {
                 using RefSelected = Kvasir::Peripheral::CLOCKS::Registers<>::CLK_REF_SELECTED;
-                // CLK_REF_SELECTED is one-hot over CTRL.SRC, 2 = xosc_clksrc (RP2040 Table 222, RP2350 Table 558)
+                // CLK_REF_SELECTED is one-hot over CTRL.SRC, 2 = xosc_clksrc (RP2040 Table 223, RP2350 Table 590)
                 if(Kvasir::Register::fieldEquals(selectedIs<RefSelected::clk_ref_selected, 2>)) {
                     if constexpr(record) { c->outcome = Outcome::alreadyOnCrystal; }
                     return true;
@@ -492,7 +492,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         // The CLK_REF_DIV that keeps clk_ref at refKhz at most on a ROSC whose undivided ceiling is baseKhz raised by
         // halves / 2 (roscRaisedHalves), behind ROSC.DIV's divisor div: the smallest k with k * div * refKhz at least
         // baseKhz * halves / 2, at most refDivMax. Compared in halves on both sides: k * div * refKhz * 2 is at most
-        // 255 * 128 * 25 000 * 2, within 32 bits. A loop of multiplications, no division (the M0+ has none).
+        // 255 * 256 * 25 000 * 2, within 32 bits. A loop of multiplications, no division (the M0+ has none).
         [[nodiscard]] constexpr std::uint32_t roscRefDivisorFor(std::uint32_t div,
                                                                 std::uint32_t halves,
                                                                 std::uint32_t refKhz,
@@ -504,7 +504,9 @@ namespace Kvasir { namespace DefaultClockSettings {
             return k;
         }
 
-        static_assert(std::uint64_t{255} * 128 * 25'000 * 2 <= 0xFFFF'FFFFU
+        static_assert(std::uint64_t{255} * Kvasir::Rp::ChipTraits::roscDivOfOther * 25'000 * 2
+                          <= 0xFFFF'FFFFU
+                        && std::uint64_t{255} * 256 * 25'000 * 2 <= 0xFFFF'FFFFU
                         && 192'000U * 20 <= 0xFFFF'FFFFU,
                       "roscRefDivisorFor's products fit 32 bits");
         // the ROSC's 192 MHz undivided ceiling (Rp::ChipTraits::roscBaseHzCeiling) at clk_ref's 25 MHz (RP2350) and
@@ -553,6 +555,14 @@ namespace Kvasir { namespace DefaultClockSettings {
                                         255)
                         == 255,
                       "never above CLK_REF_DIV.INT's largest");
+        static_assert(
+          roscRefDivisorFor(256,
+                            20,
+                            25'000,
+                            192'000,
+                            255)
+            == 1,
+          "the RP2350's slowest ROSC divisor (DIV 0 or out of range: 256): CLK_REF_DIV 1");
 
         // How far above the boot ROM's range (Rp::ChipTraits::roscBaseHzCeiling: FREQ_RANGE LOW, every drive 0, the
         // datasheet's guarantee) the ROSC may run as a stage before the image left it, in halves: FREQ_RANGE MEDIUM,
@@ -564,7 +574,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         [[nodiscard]] inline std::uint32_t roscRaisedHalves() {
             using Rosc  = Kvasir::Peripheral::ROSC::Registers<>;
             using Range = Rosc::CTRL::FREQ_RANGEVal;
-            // FREQ_RANGE's reset value 0xaa0 is none of the four (RP2350 Table 606, RP2040 Table 265): the LOW ring
+            // FREQ_RANGE's reset value 0xaa0 is none of the four (RP2350 Table 638, RP2040 Table 266): the LOW ring
             auto const    range  = get<0>(apply(read(Rosc::CTRL::freq_range)));
             std::uint32_t halves = 2;
             if(range == Range::medium) { halves = 3; }
@@ -588,9 +598,9 @@ namespace Kvasir { namespace DefaultClockSettings {
 
         // CLK_REF_DIV for clk_ref on the ring oscillator (Clocks::onRingOscillator): the ROSC's undivided ceiling
         // (Rp::ChipTraits::roscBaseHzCeiling, raised by the range and drives found: roscRaisedHalves) over ROSC.DIV's
-        // divisor (RP2040 Table 269 md l.10863: 0xaa0 + div; RP2350 Table 611 md l.28310: 0xaa00 + div; 0 and other
-        // values per the traits), divided further until clk_ref is within CeilingHz (Rp::ChipTraits::
-        // clkRefOnRoscHzCeiling, or a degraded boot's crystal frequency). At the clk_ref ceiling: 1 at the RP2040's
+        // divisor (RP2040 Table 270: 0xaa0 + div; RP2350 Table 643: 0xaa00 + div; 0 and other values per the traits),
+        // divided further until clk_ref is within CeilingHz (Rp::ChipTraits::clkRefOnRoscHzCeiling, or a degraded
+        // boot's crystal frequency). At the clk_ref ceiling: 1 at the RP2040's
         // default divisor 16 and the RP2350 A2's boot divisor 8; 4 after the A3+ boot ROM's divisor 2 (<= 24 MHz); 20
         // after picotool's decryption stage (HIGH, every drive 7, divisor 2: ~7 MHz instead of 36). At most
         // CLK_REF_DIV.INT's largest value. Registers only; a loop of at most that many multiplications, no division
@@ -638,10 +648,10 @@ namespace Kvasir { namespace Clocks {
     /// clk_ref and clk_sys on the ring oscillator - the tree's safe state, from any state - with clk_ref divided to
     /// CeilingHz at most (DefaultClockSettings::detail::roscRefDivisor; by default Rp::ChipTraits::
     /// clkRefOnRoscHzCeiling): the RP2350 A3+ boot ROM runs the ROSC at divisor 2, 18.4 to 96 MHz (datasheet 8.3.1 md
-    /// l.27989), over clk_ref's 25 MHz (8.2.2 md l.27756) at CLK_REF_DIV 1. A divisor that grows goes before the
-    /// source, one that shrinks after it (pico-sdk clock_configure, RP2350 datasheet md l.26025, RP2040 md l.8875):
+    /// l.31039), over clk_ref's 25 MHz (8.2.2 md l.30741) at CLK_REF_DIV 1. A divisor that grows goes before the
+    /// source, one that shrinks after it (pico-sdk clock_configure, RP2350 datasheet md l.28728, RP2040 md l.10247):
     /// clk_ref never runs faster than either setting allows; on the ROSC already, the divisor changes on the fly
-    /// ("All dividers support on-the-fly divisor changes", RP2350 md l.25859, RP2040 md l.8726). Then clk_sys to
+    /// ("All dividers support on-the-fly divisor changes", RP2350 md l.28540, RP2040 md l.10060). Then clk_sys to
     /// clk_ref, undivided. Registers only, each glitchless switch waited for bounded (CLK_x_SELECTED); false if one
     /// does not show. The first switches of coreClockInit() and degradedClockInit(), and what a test that breaks a
     /// source on purpose does first: never break the clock clk_sys runs from. With RandomisationOff (the clock init
@@ -658,7 +668,7 @@ namespace Kvasir { namespace Clocks {
         using Kvasir::Register::value;
         if constexpr(RandomisationOff) { roscRandomisationOff(); }
         std::uint32_t const want = DefaultClockSettings::Detail::roscRefDivisor<CeilingHz>();
-        // INT 0 (= its largest + 1) is never written by Kvasir; the A3+ boot ROM leaves 5 (md l.66193)
+        // INT 0 (= its largest + 1) is never written by Kvasir; the A3+ boot ROM leaves 5 (md l.76340)
         std::uint32_t const now = get<0>(apply(read(Clk::CLK_REF_DIV::_int)));
         if(want > now) { apply(write(Clk::CLK_REF_DIV::_int, want)); }
         apply(write(Clk::CLK_REF_CTRL::SRCValC::rosc_clksrc_ph));
@@ -674,7 +684,7 @@ namespace Kvasir { namespace Clocks {
         {
             return false;
         }
-        // a previous image's divider would stay: INT 1, FRAC 0 (RP2040 Table 224, RP2350 Table 560); changing it on
+        // a previous image's divider would stay: INT 1, FRAC 0 (RP2040 Table 225, RP2350 Table 592); changing it on
         // the fly is allowed (RP2040 2.15.3.3, RP2350 8.1.3.3)
         apply(write(Clk::CLK_SYS_DIV::_int, value<std::uint32_t{1}>()),
               write(Clk::CLK_SYS_DIV::frac, value<std::uint32_t{0}>()));
@@ -729,7 +739,7 @@ namespace Kvasir { namespace DefaultClockSettings {
 
             apply(write(VregCtrl::PASSWORDValC::password), set(VregCtrl::unlock));
 
-            // The regulator ignores writes while an update is in flight (6.3.2, md l.22847); an update takes
+            // The regulator ignores writes while an update is in flight (6.3.2, md l.25339); an update takes
             // microseconds, so the polls are bounded (at clk_ref speed a few ms each).
             bool const idle = Detail::waited<Kvasir::Chip::VregUpdateBound>(
               Kvasir::Register::isClear(VREG::update_in_progress));
@@ -746,7 +756,7 @@ namespace Kvasir { namespace DefaultClockSettings {
                     return false;
                 }
                 // Still before the PLL switch: clk_sys on the ROSC, which the boot ROM of an A3 runs at
-                // up to 96 MHz (8.3, md l.27989). 192 000 cycles are at least 2 ms at that (1 ms is what is
+                // up to 96 MHz (8.3, md l.31039). 192 000 cycles are at least 2 ms at that (1 ms is what is
                 // needed); on a slow ROSC (4.6 MHz before A3) some tens of ms, once, on the boot that
                 // changes the voltage.
                 Kvasir::Core::spinCycles<192'000>();
@@ -801,12 +811,12 @@ namespace Kvasir { namespace DefaultClockSettings {
         // A degraded boot's M0_TIMING (peripheryClockInit; Clocks::DegradedBoot): the final timing with the boot's
         // divider - or one more where the final sample delay needs it. It reads on the ROSC and the crystal, and at the
         // full clock: QMI samples "simultaneously with the launch of the next SCK edge, plus any delay configured by
-        // M0_TIMING.RXDELAY" (RP2350 datasheet 12.14.3, md l.60145), counted in half clk_sys cycles (md l.60488), and the
+        // M0_TIMING.RXDELAY" (RP2350 datasheet 12.14.3, md l.66099), counted in half clk_sys cycles (md l.66440), and the
         // flash launches its bit half an SCK period - CLKDIV half clk_sys cycles - before that edge: an RXDELAY below
         // CLKDIV samples the bit in its window at a slow clock (from 233 MHz on the final RXDELAY is 4: CLKDIV 5), and at
         // the full clock flashInit's argument holds (the round trip is at most half an SCK period at that divider).
         // Every field but CLKDIV is the final one, so the switch-up writes CLKDIV alone - the one field the QMI takes
-        // while it fetches (md l.60489), whatever another core runs from flash.
+        // while it fetches (md l.66441), whatever another core runs from flash.
 #ifdef KVASIR_CHIP_RP2350
         template<auto ClockSpeed,
                  auto MaxFlashFreq>
@@ -845,7 +855,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         // This divider with rxdelay 2 (XipReadMode::TimingAtClkRef, which the resus handler runs
         // coreClockInit() on) samples half an SCK period plus one clk_sys cycle after the edge the
         // flash launches on. The bit is valid from 10 ns after that edge at the latest: 2.5 ns
-        // clk_sys to QSPI output + 1.5 ns QSPI input to clk_sys (RP2350 datasheet Table 1292,
+        // clk_sys to QSPI output + 1.5 ns QSPI input to clk_sys (RP2350 datasheet Table 1401,
         // 3.3 V) + 6 ns tCLQV (W25Q128JV AC table; the W25Q64JV family). Holds up to ~300 MHz.
         constexpr unsigned long long samplePs = (bootClkdiv / 2 + 1) * 1'000'000'000'000ULL
                                               / static_cast<unsigned long long>(ClockSpeed);
@@ -854,7 +864,7 @@ namespace Kvasir { namespace DefaultClockSettings {
                       "valid yet when the QMI samples it (see flashInit)");
         apply(write(QMI::M0_TIMING::clkdiv, value<std::uint32_t, bootClkdiv>()));
         // A larger divider is only in effect after the next QMI access, and it has to be before
-        // clk_sys goes up (RP2350 datasheet, Table 1297 M0_TIMING.CLKDIV): the next fetch may hit
+        // clk_sys goes up (RP2350 datasheet, Table 1406 M0_TIMING.CLKDIV): the next fetch may hit
         // the XIP cache, so read the uncached alias (XIP_NOCACHE_NOALLOC_BASE, 2.2 address map).
         Kvasir::Core::dsb();
         (void)Kvasir::Memory::load<std::uint32_t>(Kvasir::Flash::XipReadMode::xipNoCacheBase);
@@ -869,9 +879,9 @@ namespace Kvasir { namespace DefaultClockSettings {
 
     namespace Detail {
         // The TIMER's microsecond tick, in every image: the generator divides clk_ref (the crystal, after
-        // coreClockInit's switch) by CYCLES. RP2040: WATCHDOG.TICK (4.7.2, Table 550: ENABLE resets to 1, CYCLES to
+        // coreClockInit's switch) by CYCLES. RP2040: WATCHDOG.TICK (4.7.2, Table 571: ENABLE resets to 1, CYCLES to
         // 0 - no tick), which the TIMER needs to count at all (4.6.4: "The Watchdog tick ... must be running for the
-        // timer to start counting"). RP2350: TICKS.TIMER0_CTRL / TIMER0_CYCLES (8.5, Tables 624-625, ENABLE resets
+        // timer to start counting"). RP2350: TICKS.TIMER0_CTRL / TIMER0_CYCLES (8.5, Tables 656-657, ENABLE resets
         // to 0); "Before changing the cycle count, always stop the tick generator" (8.5.1). And TIMER (TIMER0) out
         // of reset: FirstInitStep holds it there. With it the TIMER counts microseconds in an image that clocks
         // itself by SysTick too, which AnnouncedReset's and uc_log's bounded waits time themselves by
@@ -948,9 +958,9 @@ namespace Kvasir { namespace DefaultClockSettings {
 
     namespace Detail {
         // A generator without a glitchless mux stopped before its AUXSRC changes (RP2040 datasheet 2.15.3.2, RP2350
-        // 8.1.3.2). RP2350: CTRL.ENABLED follows ENABLE once it has stopped (Tables 562, 568, 571), waited for bounded;
+        // 8.1.3.2). RP2350: CTRL.ENABLED follows ENABLE once it has stopped (Tables 594, 600, 603), waited for bounded;
         // RP2040: no such bit - three cycles of the slowest old source (the ROSC, Rp::ChipTraits::roscHzFloor) at the
-        // fastest clk_sys, counted (pico-sdk clock_configure: "Delay for 3 cycles of the target clock", md l.8875).
+        // fastest clk_sys, counted (pico-sdk clock_configure: "Delay for 3 cycles of the target clock", md l.10247).
         // False if it did not stop.
         template<typename Ctrl>
         [[nodiscard,
@@ -1002,8 +1012,8 @@ namespace Kvasir { namespace DefaultClockSettings {
             return !apply(read(ResetField)) && apply(read(DoneField)) && apply(read(Pll::CS::lock));
         }
 
-        // clk_sys on PLL_SYS: the glitchless mux on its aux input (CLK_SYS_SELECTED one-hot over SRC, RP2040 Table 225,
-        // RP2350 Table 561) and the aux mux on PLL_SYS
+        // clk_sys on PLL_SYS: the glitchless mux on its aux input (CLK_SYS_SELECTED one-hot over SRC, RP2040 Table 226,
+        // RP2350 Table 593) and the aux mux on PLL_SYS
         [[nodiscard,
           gnu::always_inline]] inline bool
         sysOnPllSys() {
@@ -1083,7 +1093,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         // aux mux. So: glitchless muxes to safe sources first (Clocks::onRingOscillator: clk_ref on the ROSC divided
         // to its ceiling, clk_sys on clk_ref, polling CLK_x_SELECTED), aux muxes changed only while deselected,
         // generators without a glitchless mux disabled for two source cycles first (RP2040 2.15.3.2, RP2350
-        // 8.1.3.2). Field writes on purpose: overrideDefaults would also reset AUXSRC (RP2350 Table 559).
+        // 8.1.3.2). Field writes on purpose: overrideDefaults would also reset AUXSRC (RP2350 Table 591).
         if(!Clocks::onRingOscillator<Kvasir::Rp::ChipTraits::clkRefOnRoscHzCeiling,
                                      Detail::roscRandomisationOffFor<CrystalSpeed>()>())
         {
@@ -1094,11 +1104,11 @@ namespace Kvasir { namespace DefaultClockSettings {
         // destinations (UART, SPI) are held in reset by FirstInitStep as well.
         apply(clear(PeriClock::enable));
 #ifdef KVASIR_CHIP_RP2350
-        // CTRL.ENABLED follows ENABLE once the generator has stopped (RP2350 Table 562, 8.1.3.2)
+        // CTRL.ENABLED follows ENABLE once the generator has stopped (RP2350 Table 594, 8.1.3.2)
         if(!waited<Kvasir::Chip::ClkSelectedBound>(Kvasir::Register::isClear(PeriClock::enabled))) {
             return;
         }
-        // never written before: INT 1 (Table 563, reset 1)
+        // never written before: INT 1 (Table 595, reset 1)
         apply(write(Kvasir::Peripheral::CLOCKS::Registers<>::CLK_PERI_DIV::_int,
                     value<std::uint32_t{1}>()));
 #else
@@ -1123,18 +1133,18 @@ namespace Kvasir { namespace DefaultClockSettings {
         }
         if(!voltageSet) { return; }
 
-        // the crystal: "XOSC startup takes several milliseconds" (RP2040 datasheet 2.15.2 md l.8579, RP2350 8.1 md
-        // l.25697), on clk_ref on the ROSC (Chip::XoscStableBoundFor counts at its ceiling), then
+        // the crystal: "XOSC startup takes several milliseconds" (RP2040 datasheet 2.15.2 md l.9904, RP2350 8.1 md
+        // l.28379), on clk_ref on the ROSC (Chip::XoscStableBoundFor counts at its ceiling), then
         // Clocks::XoscStartupConfig's check
         if(!Detail::startCrystal<CrystalSpeed>(crystalCheck)) { return; }
 
         // clk_ref to the crystal, then undivided, and the TIMER's microsecond tick from it - before the PLLs, so a PLL
         // that does not lock leaves clk_sys on clk_ref = the crystal (where a resus puts it too) with the TIMER and the
         // frequency counter's reference true. The source before the divisor: on the ROSC clk_ref runs divided
-        // (Clocks::onRingOscillator: 4 after the RP2350 A3+ boot ROM's ROSC divisor 2, "Bootrom changes" md l.66193),
-        // and the divisor 1 first would run clk_ref - and clk_sys on it - at up to 96 MHz (8.3 md l.27989), over
-        // clk_ref's 25 MHz (8.2.2 md l.27756); a divisor that shrinks goes after the source (pico-sdk clock_configure,
-        // md l.26025)
+        // (Clocks::onRingOscillator: 4 after the RP2350 A3+ boot ROM's ROSC divisor 2, "Bootrom changes" md l.76340),
+        // and the divisor 1 first would run clk_ref - and clk_sys on it - at up to 96 MHz (8.3 md l.31039), over
+        // clk_ref's 25 MHz (8.2.2 md l.30741); a divisor that shrinks goes after the source (pico-sdk clock_configure,
+        // md l.28728)
         apply(write(RefClock::SRCValC::xosc_clksrc));
         if(!waited<Kvasir::Chip::ClkSelectedBound>(
              Detail::selectedIs<RefSelected::clk_ref_selected, 2>))
@@ -1192,7 +1202,7 @@ namespace Kvasir { namespace DefaultClockSettings {
     //     PLL_SYS already (only PLL_USB failed), where it stays at full speed;
     // then clk_peri on clk_sys, the TIMER ticking from clk_ref, and clk_usb and clk_adc on the ROSC or the crystal: no
     // block an image releases from reset is left without a clock (the datasheets do not say whether RESET_DONE of a
-    // block whose clock is stopped ever sets: RP2040 2.14 md l.8149, RP2350 7.5 md l.25101). clk_usb's source is what
+    // block whose clock is stopped ever sets: RP2040 2.14 md l.9471, RP2350 7.5 md l.27797). clk_usb's source is what
     // Clocks::degradedTree() reads, so it is the last step: a degraded tree is one whose set-up finished (a TIMER that
     // did not leave reset ends in the clock-init panic, not in a boot DegradedBoot never retries). No PLL is started
     // here - the switch-up tries both (startSources). Registers only, every wait bounded; DegradedTree::none if a
@@ -1204,11 +1214,11 @@ namespace Kvasir { namespace DefaultClockSettings {
     // the RP2040's RTC without its clock (Rtc.hpp runs clk_rtc from the crystal) and its stack canary seed from ROSC
     // RANDOMBIT, which is not random while the cores run from the ROSC (Rosc.hpp). The ticks: the TIMER and the
     // watchdog count ticks the tick generators divide from clk_ref ("The tick generators use clk_ref as their reference
-    // clock", RP2350 datasheet 8.5 md l.28460, TICKS TIMER0/TIMER1/WATCHDOG; the RP2040's one tick, WATCHDOG.TICK,
-    // "clk_tick, is driven from clk_ref", 4.7.2 md l.25462), CYCLES = the crystal's MHz as every Kvasir tick user
+    // clock", RP2350 datasheet 8.5 md l.31547, TICKS TIMER0/TIMER1/WATCHDOG; the RP2040's one tick, WATCHDOG.TICK,
+    // "clk_tick, is driven from clk_ref", 4.7.2 md l.30072), CYCLES = the crystal's MHz as every Kvasir tick user
     // writes it (a TimerClock, the watchdog driver, coreClockInit). On the crystal they stay exact. On the ROSC clk_ref
     // runs at most at the crystal's frequency (the ROSC itself: RP2040 1.8 to 12 MHz, RP2350 4.6 to 24 MHz at the boot
-    // divisor, datasheet 2.17 md l.10643, 8.3.1 md l.27985), so a tick lasts at least its microsecond: the TIMER runs
+    // divisor, datasheet 2.17 md l.12313, 8.3.1 md l.31035), so a tick lasts at least its microsecond: the TIMER runs
     // slow (up to the crystal over the ROSC's floor) and an armed watchdog bites late, never early. At the switch-up
     // the ticks become exact: a watchdog count started on slower ticks then ends sooner, but never before its nominal
     // time after the last feed.
@@ -1236,7 +1246,7 @@ namespace Kvasir { namespace DefaultClockSettings {
             }
             tree = DegradedTree::ringOscillator;
         } else {
-            // CLK_x_SELECTED is one-hot over CTRL.SRC (RP2040 Tables 222/225, RP2350 Tables 558/561); the source before
+            // CLK_x_SELECTED is one-hot over CTRL.SRC (RP2040 Tables 223/226, RP2350 Tables 590/593); the source before
             // a divisor that shrinks (onRingOscillator)
             if(!Kvasir::Register::fieldEquals(
                  selectedIs<Clk::CLK_REF_SELECTED::clk_ref_selected, 2>))
@@ -1281,7 +1291,7 @@ namespace Kvasir { namespace DefaultClockSettings {
     // The crystal started without waiting for it, for a caller that looks again on its own schedule (Clocks::
     // DegradedBoot's and Resus's tries: a missing crystal does not hold their loop for XoscStableBoundFor): XOSC.CTRL
     // enabled at CrystalSpeed's range unless STATUS.ENABLED says it is on already (a write while it starts up is not
-    // needed; RP2040 datasheet Table 260 md l.10562, RP2350 Table 600 md l.27908). True if it is stable now. What it
+    // needed; RP2040 datasheet Table 261 md l.12237, RP2350 Table 632 md l.30944). True if it is stable now. What it
     // found goes into the run-time try's record (Clocks::Detail::crystalCheckOfTry, Clocks::lastTryCrystalCheck())
     // where Clocks::XoscStartupConfig records.
     template<auto CrystalSpeed>
@@ -1412,7 +1422,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         if(!Detail::pllUp<USBPLL, RST::RESET::pll_usb, RST::RESET_DONE::pll_usb>()) {
             return InitResult::pllUsbNotLocked;
         }
-        // CLK_x_SELECTED is one-hot over CTRL.SRC (RP2040 Tables 222/225, RP2350 Tables 558/561)
+        // CLK_x_SELECTED is one-hot over CTRL.SRC (RP2040 Tables 223/226, RP2350 Tables 590/593)
         if(!fieldEquals(selectedIs<Clk::CLK_REF_SELECTED::clk_ref_selected, 2>)) {
             apply(write(Clk::CLK_REF_CTRL::SRCValC::xosc_clksrc));
             if(!waited<Kvasir::Chip::ClkSelectedBound>(
@@ -1508,12 +1518,12 @@ namespace Kvasir { namespace Clocks {
             using RST = Kvasir::Peripheral::RESETS::Registers<0>;
             if(degraded()) { return InitResult::degraded; }
 #ifdef KVASIR_CHIP_RP2350
-            // RP2350 datasheet 6.3.2 md l.22847, VREG bit 15 (md l.23292); never set unless a VSEL write is in flight
+            // RP2350 datasheet 6.3.2 md l.25339, VREG bit 15 (md l.25806); never set unless a VSEL write is in flight
             if(apply(read(Kvasir::Peripheral::POWMAN::Registers<>::VREG::update_in_progress))) {
                 return InitResult::voltageNotSet;
             }
 #endif
-            // CLK_x_SELECTED is one-hot over CTRL.SRC (RP2040 datasheet Tables 222/225, RP2350 Tables 558/561)
+            // CLK_x_SELECTED is one-hot over CTRL.SRC (RP2040 datasheet Tables 223/226, RP2350 Tables 590/593)
             if(!apply(read(Kvasir::Peripheral::XOSC::Registers<>::STATUS::stable))) {
                 // The crystal step comes after the switches to the ROSC: an init that stopped before it (a power-on
                 // boot, where the crystal was never enabled) left them undone
@@ -1524,7 +1534,7 @@ namespace Kvasir { namespace Clocks {
                                             selectedIs<Clk::CLK_SYS_SELECTED::clk_sys_selected, 0>);
 #ifdef KVASIR_CHIP_RP2350
                 // and the RP2350's clk_peri is stopped before the crystal is enabled: a stop that did not show
-                // (CTRL.ENABLE clear, ENABLED still set: Table 562) ended the init there, not the crystal
+                // (CTRL.ENABLE clear, ENABLED still set: Table 594) ended the init there, not the crystal
                 if(parked) {
                     auto const peri
                       = apply(read(Clk::CLK_PERI_CTRL::enable), read(Clk::CLK_PERI_CTRL::enabled));
@@ -1650,8 +1660,8 @@ namespace Kvasir { namespace DefaultClockSettings {
         //
         // An init that stopped before the TIMER's tick (the voltage, the switches, the crystal, clk_ref's switch) left
         // the TIMER held in reset, and the panic's log line and its reboot's printer waits read TIMERAWL: what a read
-        // of a block that RESETS holds returns, the datasheets do not say (RP2040 2.14 md l.8149, RP2350 7.5 md
-        // l.25101; the RP2350 read it as standing still). The TIMER is released first, its tick from clk_ref: on the
+        // of a block that RESETS holds returns, the datasheets do not say (RP2040 2.14 md l.9471, RP2350 7.5 md
+        // l.27797; the RP2350 read it as standing still). The TIMER is released first, its tick from clk_ref: on the
         // ROSC it counts off by the ROSC's error, but it counts. After the attribution, which reads the TIMER's reset
         // bit.
         template<auto CrystalSpeed>
@@ -1723,7 +1733,7 @@ namespace Kvasir { namespace DefaultClockSettings {
     // the full clock. A degraded boot's timing differs from the final one in CLKDIV alone
     // (detail::degradedFlashTiming), the one M0_TIMING field that "can be changed on-the-fly, even when the QMI is
     // currently accessing memory in this address window. All other parameters must only be changed when the QMI is
-    // idle." (RP2350 datasheet, M0_TIMING md l.60489): a register write at run time, no XIP-off command (a BBh flash's
+    // idle." (RP2350 datasheet, M0_TIMING md l.66441): a register write at run time, no XIP-off command (a BBh flash's
     // quad enable reads the JEDEC id in direct mode), no read-mode change and no wait for an idle QMI, whatever another
     // core fetches from flash meanwhile - those ran at boot, single-core (peripheryClockInit). Only once clk_sys,
     // counted against the crystal, runs at ClockSpeed (XipTiming.hpp): the full clock's divider makes the timing one
@@ -1878,7 +1888,7 @@ struct Kvasir::Port::StartNotes<Kvasir::Tag::User, Ts...> {
         if(tree == Kvasir::Clocks::DegradedTree::none) {
             // the full tree, but clk_sys did not count at the full clock in peripheryClockInit (XipTiming.hpp)
             if(Kvasir::Clocks::Detail::verifiesClkSys<Ts...>()
-               && Kvasir::Clocks::Detail::fastTimingKhz == 0)
+               && Kvasir::Clocks::fastTimingKhz() == 0)
             {
                 UC_LOG_W(
                   "boot: clk_sys counts {} kHz against the crystal, not the full clock: the flash "

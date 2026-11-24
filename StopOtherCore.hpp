@@ -4,8 +4,8 @@
 // does every boot ROM reboot (BootromReboot.hpp, Rp::stopForRomReboot: a handler on the other core could undo it) - on
 // a fatal path twice, which is harmless (a second reset of core 1; core 0 found parked already):
 //
-// - on core 0, core 1 is reset: PSM FRCE_OFF.PROC1 set, read back, cleared (RP2040 DS 2.13.5 Table 198, bit 16; RP2350
-//   DS 7.4.4 Table 531, bit 24), Multicore::resetCore1(). Core 1 restarts in the boot ROM and sleeps there until a
+// - on core 0, core 1 is reset: PSM FRCE_OFF.PROC1 set, read back, cleared (RP2040 DS 2.13.5 Table 199, bit 16; RP2350
+//   DS 7.4.4 Table 563, bit 24), Multicore::resetCore1(). Core 1 restarts in the boot ROM and sleeps there until a
 //   launch. Not left forced off: an RP2350's boot ROM reboot with FRCE_OFF.PROC1 still set never came back (measured
 //   on an RP2350A).
 // - on core 1, core 0 is parked: its NMI, routed from a forced IO_QSPI interrupt, spins until the reboot

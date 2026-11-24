@@ -233,7 +233,7 @@ namespace Kvasir { namespace I2C {
 
             // cancelAbortRequest: a cancel of the request on the wire. ABORT is accepted only while ENABLE is set;
             // the controller "issues a STOP and flushes the Tx FIFO after completing the current transfer, then
-            // sets the TX_ABORT interrupt" (IC_ENABLE.ABORT, RP2350 md l.50588, RP2040 md l.22699). Unlike
+            // sets the TX_ABORT interrupt" (IC_ENABLE.ABORT, RP2350 md l.54071, RP2040 md l.27027). Unlike
             // softAbortRequest the interrupts stay unmasked: TX_ABRT (ABRT_USER_ABRT) completes the request.
             static constexpr auto cancelAbortRequest
               = list(Regs::IC_ENABLE::overrideDefaults(write(Regs::IC_ENABLE::ENABLEValC::enabled),

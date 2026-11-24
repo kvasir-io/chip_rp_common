@@ -274,7 +274,7 @@ namespace Kvasir { namespace ADC {
                       "the stable-READY wait must fit the poll bound several times over");
 
         /// After START_MANY was cleared: wait until no conversion is in flight. CS.READY is 0
-        /// while one runs (RP2040 datasheet Table 568, RP2350 Table 1121), and both datasheets
+        /// while one runs (RP2040 datasheet Table 589, RP2350 Table 1174), and both datasheets
         /// say to poll it before draining the FIFO (RP2040 4.9.2.5, RP2350 12.4.3.5). One read
         /// of 1 is not proof: a conversion the pacer started in the very cycles START_MANY was
         /// cleared may not have dropped READY yet. It would complete after the FIFO was
@@ -348,7 +348,7 @@ namespace Kvasir { namespace ADC {
     /// % numChannels_]). A buffer does not start at the first channel unless BufferSize is a
     /// multiple of the channel count.
     ///
-    /// The FIFO carries no channel number (RP2040 datasheet Table 571, RP2350 Table 1124), so
+    /// The FIFO carries no channel number (RP2040 datasheet Table 592, RP2350 Table 1177), so
     /// the attribution is a count, and one sample lost or gained moves every channel onto its
     /// neighbour for good - a die temperature read from a 2.5 V input. So the count is checked
     /// against the hardware at the end of every buffer, right after the DMA was re-armed:
@@ -545,7 +545,7 @@ namespace Kvasir { namespace ADC {
     /// that fails, or a FIFO overrun or underrun (FCS.OVER / UNDER), drops the batch, halts,
     /// realigns on the first channel and restarts, and is counted (overruns(),
     /// misalignments()). The interrupt is level-triggered - asserted while LEVEL >= THRESH
-    /// (RP2040 datasheet Table 570, 4.9.2.6; RP2350 Table 1123, 12.4.3.6) - so samples left in
+    /// (RP2040 datasheet Table 591, 4.9.2.6; RP2350 Table 1176, 12.4.3.6) - so samples left in
     /// the FIFO after a batch raise it again at once.
     template<typename ADCConfig_>
     struct ADCIsrBehavior : ADCBase<ADCConfig_> {
@@ -680,7 +680,7 @@ namespace Kvasir { namespace ADC {
         /// first channel, the count to slot 0.
         static void realignStopped() {
             base::drainFifo();
-            // write-1-to-clear (Table 570 / 1123); left set, every batch would be an overrun.
+            // write-1-to-clear (Table 591 / 1176); left set, every batch would be an overrun.
             apply(set(Regs::FCS::over), set(Regs::FCS::under));
             apply(write(Regs::CS::ainsel, static_cast<std::uint32_t>(base::firstChannel_)));
             slot_ = 0;

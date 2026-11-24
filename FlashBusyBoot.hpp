@@ -123,12 +123,12 @@ namespace Detail {
         // Unconnected, every status read comes back 0, "not busy" (seen: RESETS.RESET 0x1dddffff at the vector, one
         // poll, status 0, the flash still erasing). Both blocks out of reset, each pin's FUNCSEL to XIP (CTRL 0), the
         // pads' isolation off; the ROM resets the blocks again before it uses them itself.
-        // SYSCFG too (RESETS bit 20, RP2350 datasheet Table 535): the reset holds it as well, and neither the ROM
+        // SYSCFG too (RESETS bit 20, RP2350 datasheet Table 567): the reset holds it as well, and neither the ROM
         // before the vector (pico-bootrom varm_boot_path.c releases TRNG, SHA256 and SYSINFO only) nor anything of
         // the image's own boot (chip/BootTraits.hpp holdBlocksInReset, later) has released it yet. Step 5 writes its
         // AUXCTRL bit 0 (WatchdogDomains::beforeReset): POWMAN onto the LPOSC before a watchdog reset whose stages
         // include CLOCKS, or "the short pulse generated on clk_ref by the reset of the CLOCKS block may affect POWMAN
-        // register state" (Table 1317) - the glitch the ROM's own reboot avoids the same way. What a write to a block
+        // register state" (Table 1435) - the glitch the ROM's own reboot avoids the same way. What a write to a block
         // held in reset does, the datasheet does not say; measured: without this release the bit has no effect, and
         // POWMAN never reads on the LPOSC (rec.lposc 0). After a reset of the cores alone SYSCFG is out of reset
         // already; the reset of step 5 holds it again.

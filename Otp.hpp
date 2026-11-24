@@ -42,83 +42,101 @@ struct OtpPageLocks {
     bool page30;   ///< PAGE30_LOCK1 — AES key page
     bool page31;   ///< PAGE31_LOCK1 — IV salt page
 };
+
+/// The white-label table's strings (RP2350 datasheet 13.10, the STRDEF entries), by their index in the table. The
+/// VALUE entries (VID 0x0000, PID 0x0001, BCD 0x0002, LANG_ID 0x0003, CONFIG_ATTRIBUTES 0x0007) are 16-bit values, not
+/// strings, and not here.
+enum class WhiteLabelString : std::uint16_t {
+    usbDeviceManufacturer = 0x0004,
+    usbDeviceProduct      = 0x0005,
+    usbDeviceSerialNumber = 0x0006,
+    volumeLabel           = 0x0008,   // ASCII only
+    scsiInquiryVendor     = 0x0009,   // ASCII only
+    scsiInquiryProduct    = 0x000a,   // ASCII only
+    scsiInquiryVersion    = 0x000b,   // ASCII only
+    indexHtmRedirectUrl   = 0x000c,
+    indexHtmRedirectName  = 0x000d,
+    infoUf2TxtModel       = 0x000e,
+    infoUf2TxtBoardId     = 0x000f,
+};
+
+/// The most characters the boot ROM takes for @p string (RP2350 datasheet 5.7.2-5.7.7, the white-label fields).
+[[nodiscard]] constexpr std::size_t whiteLabelMaxLength(WhiteLabelString string) {
+    switch(string) {
+    case WhiteLabelString::usbDeviceManufacturer:
+    case WhiteLabelString::usbDeviceProduct:
+    case WhiteLabelString::usbDeviceSerialNumber: return 30;
+    case WhiteLabelString::volumeLabel:           return 11;
+    case WhiteLabelString::scsiInquiryVendor:     return 8;
+    case WhiteLabelString::scsiInquiryProduct:    return 16;
+    case WhiteLabelString::scsiInquiryVersion:    return 4;
+    case WhiteLabelString::indexHtmRedirectUrl:
+    case WhiteLabelString::indexHtmRedirectName:
+    case WhiteLabelString::infoUf2TxtModel:
+    case WhiteLabelString::infoUf2TxtBoardId:     return 127;
+    }
+    return 0;
+}
+
+/// @p String as OTP's white-label table sets it, read from OTP on every call; nullopt where the table is not set, the
+/// string not in it, a Unicode string (not read here) or longer than whiteLabelMaxLength().
+template<WhiteLabelString String>
+inline std::optional<Kvasir::StaticString<whiteLabelMaxLength(String)>> readWhiteLabelString() {
+    constexpr std::size_t MaxLen = whiteLabelMaxLength(String);
+    static_assert(MaxLen != 0, "a white-label string of the table (RP2350 datasheet 13.10)");
+    using OtpData                       = Kvasir::Peripheral::OTP_DATA::Registers<>;
+    constexpr std::uint16_t indexOffset = static_cast<std::uint16_t>(String);
+
+    // Rows found at run time (the white-label table and its strings): OTP memory, not registers. The ECC alias
+    // holds 16 bits per row, row n at OTP_DATA_BASE + 2n ("a 32-bit read returns the ECC-corrected data for two
+    // neighbouring rows", RP2350 datasheet 13.1, md l.67962); the base is the SVD's OTP_DATA block.
+    auto const otpReadEcc = [](std::uint16_t row) -> std::uint16_t {
+        return Kvasir::Memory::load<std::uint16_t>(OtpData::baseAddr + row * sizeof(std::uint16_t));
+    };
+
+    // The table's own row is a named one (USB_WHITE_LABEL_ADDR, row 0x05c).
+    std::uint16_t const whiteLabelAddr = static_cast<std::uint16_t>(
+      get<0>(apply(read(OtpData::USB_WHITE_LABEL_ADDR::usb_white_label_addr))));
+
+    if(whiteLabelAddr == 0 || whiteLabelAddr == 0xFFFF) { return std::nullopt; }
+
+    std::uint16_t const stringDefinition = otpReadEcc(whiteLabelAddr + indexOffset);
+
+    if(stringDefinition == 0x0000 || stringDefinition == 0xFFFF) { return std::nullopt; }
+
+    constexpr std::uint8_t unicodeFlagBit = 0x80;
+    constexpr std::uint8_t lengthMask     = 0x7F;
+
+    bool const         isUnicode      = (stringDefinition & unicodeFlagBit) != 0;
+    std::size_t const  characterCount = stringDefinition & lengthMask;
+    std::uint8_t const dataRowOffset  = static_cast<std::uint8_t>((stringDefinition >> 8) & 0xFF);
+
+    if(isUnicode || characterCount == 0 || characterCount > MaxLen) { return std::nullopt; }
+
+    std::uint16_t const          stringDataStartRow = whiteLabelAddr + dataRowOffset;
+    Kvasir::StaticString<MaxLen> result;
+    result.resize(characterCount);
+
+    auto              outputIter = result.begin();
+    std::size_t const numRows    = (characterCount + 1) / 2;
+
+    for(std::size_t rowIndex = 0; rowIndex < numRows; ++rowIndex) {
+        std::uint16_t const packedChars
+          = otpReadEcc(static_cast<std::uint16_t>(stringDataStartRow + rowIndex));
+
+        *outputIter++ = static_cast<char>(packedChars & 0xFF);
+
+        if(outputIter != result.end()) {
+            *outputIter++ = static_cast<char>((packedChars >> 8) & 0xFF);
+        }
+    }
+
+    return result;
+}
 #endif
 
 namespace Detail {
 #ifdef KVASIR_CHIP_RP2350
-    // STRDEF-only white-label OTP indices (RP2350 datasheet §13.10).
-    // VALUE entries (VID=0x0000, PID=0x0001, BCD=0x0002, LANG_ID=0x0003,
-    // CONFIG_ATTRIBUTES=0x0007) are raw 16-bit values, not strings, and are
-    // intentionally omitted here.
-    enum class WhiteLabelStrIndex : std::uint16_t {
-        usbDeviceManufacturer = 0x0004,   // max 30 chars
-        usbDeviceProduct      = 0x0005,   // max 30 chars
-        usbDeviceSerialNumber = 0x0006,   // max 30 chars
-        volumeLabel           = 0x0008,   // max 11 chars (ASCII only)
-        scsiInquiryVendor     = 0x0009,   // max  8 chars (ASCII only)
-        scsiInquiryProduct    = 0x000a,   // max 16 chars (ASCII only)
-        scsiInquiryVersion    = 0x000b,   // max  4 chars (ASCII only)
-        indexHtmRedirectUrl   = 0x000c,   // max 127 chars
-        indexHtmRedirectName  = 0x000d,   // max 127 chars
-        infoUf2TxtModel       = 0x000e,   // max 127 chars
-        infoUf2TxtBoardId     = 0x000f,   // max 127 chars
-    };
-
-    template<WhiteLabelStrIndex Index,
-             std::size_t        MaxLen>
-    static inline std::optional<Kvasir::StaticString<MaxLen>> readWhiteLabelString() {
-        using OtpData                       = Kvasir::Peripheral::OTP_DATA::Registers<>;
-        constexpr std::uint16_t indexOffset = static_cast<std::uint16_t>(Index);
-
-        // Rows found at run time (the white-label table and its strings): OTP memory, not registers. The ECC alias
-        // holds 16 bits per row, row n at OTP_DATA_BASE + 2n ("a 32-bit read returns the ECC-corrected data for two
-        // neighbouring rows", RP2350 datasheet 13.1, md l.61886); the base is the SVD's OTP_DATA block.
-        auto const otpReadEcc = [](std::uint16_t row) -> std::uint16_t {
-            return Kvasir::Memory::load<std::uint16_t>(OtpData::baseAddr
-                                                       + row * sizeof(std::uint16_t));
-        };
-
-        // The table's own row is a named one (USB_WHITE_LABEL_ADDR, row 0x05c).
-        std::uint16_t const whiteLabelAddr = static_cast<std::uint16_t>(
-          get<0>(apply(read(OtpData::USB_WHITE_LABEL_ADDR::usb_white_label_addr))));
-
-        if(whiteLabelAddr == 0 || whiteLabelAddr == 0xFFFF) { return std::nullopt; }
-
-        std::uint16_t const stringDefinition = otpReadEcc(whiteLabelAddr + indexOffset);
-
-        if(stringDefinition == 0x0000 || stringDefinition == 0xFFFF) { return std::nullopt; }
-
-        constexpr std::uint8_t unicodeFlagBit = 0x80;
-        constexpr std::uint8_t lengthMask     = 0x7F;
-
-        bool const         isUnicode      = (stringDefinition & unicodeFlagBit) != 0;
-        std::size_t const  characterCount = stringDefinition & lengthMask;
-        std::uint8_t const dataRowOffset
-          = static_cast<std::uint8_t>((stringDefinition >> 8) & 0xFF);
-
-        if(isUnicode || characterCount == 0 || characterCount > MaxLen) { return std::nullopt; }
-
-        std::uint16_t const          stringDataStartRow = whiteLabelAddr + dataRowOffset;
-        Kvasir::StaticString<MaxLen> result;
-        result.resize(characterCount);
-
-        auto              outputIter = result.begin();
-        std::size_t const numRows    = (characterCount + 1) / 2;
-
-        for(std::size_t rowIndex = 0; rowIndex < numRows; ++rowIndex) {
-            std::uint16_t const packedChars
-              = otpReadEcc(static_cast<std::uint16_t>(stringDataStartRow + rowIndex));
-
-            *outputIter++ = static_cast<char>(packedChars & 0xFF);
-
-            if(outputIter != result.end()) {
-                *outputIter++ = static_cast<char>((packedChars >> 8) & 0xFF);
-            }
-        }
-
-        return result;
-    }
-
     static inline CriticalFlags readCriticalFlags() {
         constexpr std::uint32_t      critical = 0x0002;
         std::array<std::uint32_t, 2> buffer{};
@@ -154,7 +172,7 @@ namespace Detail {
     }
 
     static inline std::optional<Kvasir::StaticString<30>> readWhiteLabelSerialNumber() {
-        return readWhiteLabelString<WhiteLabelStrIndex::usbDeviceSerialNumber, 30>();
+        return readWhiteLabelString<WhiteLabelString::usbDeviceSerialNumber>();
     }
 #endif
 }   // namespace Detail

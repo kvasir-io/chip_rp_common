@@ -60,7 +60,7 @@ static_assert(M::chipResetIsEarlier(M::coresOnly) && M::isCoresOnly(M::coresOnly
                 && !M::isCoresOnly(M::earlier) && !M::isCoresOnly(M::fresh) && !M::isCoresOnly(0U),
               "CoresOnly is an Earlier that says more");
 static_assert(M::coresOnly != M::fresh && M::coresOnly != M::earlier && M::coresOnly != 0U);
-// the clocks' one-hot SELECTED words (RP2040 Tables 222/225): reset value 0x1 each
+// the clocks' one-hot SELECTED words (RP2040 Tables 223/226): reset value 0x1 each
 static_assert(!D::clocksKeptImageSources(1U,
                                          1U),
               "clk_ref on the ROSC, clk_sys on clk_ref: their reset sources");

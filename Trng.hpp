@@ -77,7 +77,7 @@ namespace Kvasir { namespace Trng {
         /// Whether the EHR holds a complete fill.
         [[nodiscard]] static bool ready() { return apply(read(Regs::VALID::ehr_valid)) != 0; }
 
-        /// RNG_ICR: a 1 clears the bit in RNG_ISR (RP2350 datasheet 12.12.5, Table 1264;
+        /// RNG_ICR: a 1 clears the bit in RNG_ISR (RP2350 datasheet 12.12.5, Table 1375;
         /// AUTOCORR_ERR only by an RNG reset). Every field named, the rest reserved: one store.
         static void clearFindings() {
             apply(set(Regs::RNG_ICR::vn_err,

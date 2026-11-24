@@ -81,7 +81,7 @@ namespace Kvasir { namespace Sha256 {
             feedBlock_();
             pending_ = 0;
 
-            // the last block's digest: 57 cycles (RP2350 datasheet 12.13, md l.59650)
+            // the last block's digest: 57 cycles (RP2350 datasheet 12.13, md l.65599)
             Kvasir::Register::waitUntil<Kvasir::Register::Bound::Polls<1'000>>(
               Kvasir::Register::isSet(Regs::CSR::sum_vld));
             Digest d{};
@@ -150,7 +150,7 @@ namespace Kvasir { namespace Sha256 {
                                       | (static_cast<std::uint32_t>(block_[i + 1]) << 8)
                                       | (static_cast<std::uint32_t>(block_[i + 2]) << 16)
                                       | (static_cast<std::uint32_t>(block_[i + 3]) << 24);
-                // between blocks: the 57-cycle digest (md l.59650)
+                // between blocks: the 57-cycle digest (md l.65599)
                 Kvasir::Register::waitUntil<Kvasir::Register::Bound::Polls<1'000>>(
                   Kvasir::Register::isSet(Regs::CSR::wdata_rdy));
                 apply(write(Regs::WDATA::wdata, w));

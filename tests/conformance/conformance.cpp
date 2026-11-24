@@ -110,7 +110,7 @@ KVASIR_CORE_CONFORMANCE_REQUIRE("Core::haltingDebug()",
 
 // chip/Blocks.hpp names each block's base as a number from the address map: each row against the base of the
 // generated register set it stands for (in table order), and the PIO rows' per-state-machine requests
-// (RP2040 datasheet 2.5.3.1 Table 119, RP2350 datasheet 12.6.4.1)
+// (RP2040 datasheet 2.5.3.1 Table 120, RP2350 datasheet 12.6.4.1)
 #include <peripherals/ADC.hpp>
 #include <peripherals/BUSCTRL.hpp>
 #ifdef KVASIR_CHIP_RP2350

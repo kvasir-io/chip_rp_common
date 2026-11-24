@@ -93,7 +93,7 @@ namespace Bootrom {
         } else {
             [[maybe_unused]] auto const ret = RomFunctions::reboot(
               RebootFlags::rebootTypeBootsel | RebootFlags::noReturnOnSuccess,
-              1,
+              RomFunctions::RebootDelay{1},
               0,
               0);
             UC_LOG_E("reboot ret {}", ret);
@@ -117,7 +117,7 @@ namespace Bootrom {
         Rp::stopForRomReboot();   // for good: nothing on either core may undo the reboot (above)
         [[maybe_unused]] auto const ret = RomFunctions::reboot(RebootFlags::rebootTypeFlashUpdate
                                                                  | RebootFlags::noReturnOnSuccess,
-                                                               1,
+                                                               RomFunctions::RebootDelay{1},
                                                                windowBase,
                                                                0);
         UC_LOG_E("bootrom flash update reboot returned {}", ret);
@@ -141,12 +141,12 @@ namespace Bootrom {
         Rp::stopForRomReboot();   // for good: nothing on either core may undo the reboot (above)
         [[maybe_unused]] auto const set = RomFunctions::reboot(
           RebootFlags::rebootTypeNormal,
-          1000,
+          RomFunctions::RebootDelay{1000},
           static_cast<std::uint32_t>(static_cast<std::int32_t>(diagnosticPartition)),
           0);
         [[maybe_unused]] auto const ret = RomFunctions::reboot(RebootFlags::rebootTypeFlashUpdate
                                                                  | RebootFlags::noReturnOnSuccess,
-                                                               1,
+                                                               RomFunctions::RebootDelay{1},
                                                                windowBase,
                                                                0);
         UC_LOG_E("bootrom flash update reboot returned {} (setting the diagnostic partition: {})",
@@ -170,7 +170,7 @@ namespace Bootrom {
     // picotool's path: it switches POWMAN off clk_ref before the clock generators reset (a
     // clk_pow glitch otherwise) and keeps the boot diagnostics. NO_RETURN_ON_SUCCESS parks this
     // core in the ROM, interrupts masked, until the watchdog fires, 1 ms later. It writes p0/p1 (0, 0) into watchdog
-    // SCRATCH2/3 (5.4.8.24, md l.20618): keep nothing there across it.
+    // SCRATCH2/3 (5.4.8.24, md l.22810): keep nothing there across it.
     // The raw watchdog is the RP2040's path and the fallback should the ROM call refuse.
     [[noreturn]] inline void reboot() {
         (void)AnnouncedReset::announce();
@@ -178,7 +178,7 @@ namespace Bootrom {
         if constexpr(Chip::part != Kvasir::Chip::Part::rp2040) {
             [[maybe_unused]] auto const ret
               = RomFunctions::reboot(RebootFlags::rebootTypeNormal | RebootFlags::noReturnOnSuccess,
-                                     1,
+                                     RomFunctions::RebootDelay{1},
                                      0,
                                      0);
             UC_LOG_E("bootrom reboot returned {}", ret);   // the watchdog reboot below still resets

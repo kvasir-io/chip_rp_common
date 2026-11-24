@@ -3,15 +3,16 @@
 // tests (tests/reset_cause_test.cpp) check it for both chips.
 //
 // What the registers can and cannot tell:
-//   - CHIP_RESET (RP2350: POWMAN, datasheet 6.4 Table 489; RP2040: VREG_AND_CHIP_RESET, Table 191) records the LAST
+//   - CHIP_RESET (RP2350: POWMAN, datasheet 6.4 Table 521; RP2040: VREG_AND_CHIP_RESET, Table 192) records the LAST
 //     CHIP-LEVEL reset. Its HAD_* bits are read-only: no write clears them (with or without POWMAN's password); only
 //     the next chip-level reset replaces them. A reset of the cores alone is not chip-level - AIRCR.SYSRESETREQ, from
-//     the firmware or a debugger (RP2350 7.3.3 lists the chip-level sources; SYSRESETREQ is a "warm reset" of a core,
-//     Table 1250's description; RP2040: core 0 only) - so after one, CHIP_RESET still names the reset before it:
+//     the firmware or a debugger (RP2350 7.3.3 lists the chip-level sources; SYSRESETREQ "resets only the core on
+//     which SYSRESETREQ is asserted, and not the wider system", AIRCR, 3.7.5 Table 209 md l.10142, a "warm reset" of
+//     a core in Table 1361's description; RP2040: core 0 only) - so after one, CHIP_RESET still names the reset before it:
 //     a debugger reset after a RUN-pin reset read as "RUN pin" again.
 //   - WATCHDOG REASON: the RP2350 clears it on a debugger warm reset ("a debugger warm reset of either core
-//     (SYSRESETREQ or hartreset) will also clear the watchdog reason register", Table 1250, md l.58302); the RP2040
-//     keeps it (Table 548, md l.25601: "Logs the reason for the last reset", RO): there a reset of core 0 after a
+//     (SYSRESETREQ or hartreset) will also clear the watchdog reason register", Table 1361, md l.64195); the RP2040
+//     keeps it (Table 568, md l.30256: "Logs the reason for the last reset", RO): there a reset of core 0 after a
 //     watchdog reset would read as that watchdog reset again. The RP2040 tells the two apart by the CLOCKS block
 //     instead (below, `clocksKeptImageSources`).
 //   - The mark below tells the two apart: WATCHDOG SCRATCH1, which every chip-level reset clears on the RP2350 ("All
@@ -22,14 +23,14 @@
 //     CHIP_RESET is this reset's - else `Earlier` - CHIP_RESET is an earlier boot's -, or on the RP2040 `CoresOnly`:
 //     as Earlier, and this reset was of the cores alone.
 //   - RP2040, a reset of the cores alone: AIRCR.SYSRESETREQ "only resets the Cortex-M0+ processor core (not the Debug
-//     or PMU)" (2.4.2.9, md l.3388), so the CLOCKS block keeps the sources the image set. Every watchdog reset Kvasir
-//     arms resets the CLOCKS stage of the power-on state machine (PSM.WDSEL bit 2, Table 199 md l.8108; set by both
+//     or PMU)" (2.4.2.9, md l.4114), so the CLOCKS block keeps the sources the image set. Every watchdog reset Kvasir
+//     arms resets the CLOCKS stage of the power-on state machine (PSM.WDSEL bit 2, Table 200 md l.9424; set by both
 //     intents, chip_rp2040 WatchdogDomains.hpp, and by the probe's stall recovery 0x0001fffc), and so does every
 //     chip-level reset and the rescue (a PSM restart, 2.13): the clock generators come out of reset with "clk_ref
-//     ... running from the ring oscillator with no divider. clk_sys is running from clk_ref" (2.13.2, md l.7945),
-//     CLK_REF_SELECTED / CLK_SYS_SELECTED 0x1 (Tables 222/225, md l.9470/9538). Measured on the chip: a watchdog
+//     ... running from the ring oscillator with no divider. clk_sys is running from clk_ref" (2.13.2, md l.9266),
+//     CLK_REF_SELECTED / CLK_SYS_SELECTED 0x1 (Tables 223/226, md l.11052/11114). Measured on the chip: a watchdog
 //     timeout and a forced watchdog reboot find them so, a debugger reset finds clk_ref on the XOSC and clk_sys on
-//     PLL_SYS. (2.13.1, md l.7918, keeps "clock dividers ... (clk_ref and clk_sys)" running through a PSM restart:
+//     PLL_SYS. (2.13.1, md l.9237, keeps "clock dividers ... (clk_ref and clk_sys)" running through a PSM restart:
 //     the dividers, not the source selection.) Not told apart: a reset of the cores of an
 //     image that never left those reset sources (a reset before its clock init, a degraded boot on the ROSC) - it
 //     reads as REASON says; and a reset of the cores that finds no mark (the image before wrote none) is judged
@@ -61,7 +62,7 @@ namespace Kvasir { namespace PM {
         unknown
     };
 
-    // WATCHDOG SCRATCH1's word (RP2350 datasheet 12.9 Table 1251, RP2040 4.7.6 Table 549; owners: WatchdogBoot.hpp).
+    // WATCHDOG SCRATCH1's word (RP2350 datasheet 12.9 Table 1362, RP2040 4.7.6 Table 570; owners: WatchdogBoot.hpp).
     namespace ChipResetMark {
         inline constexpr std::uint32_t fresh
           = 0x4B52'5346U;   // "KRSF": CHIP_RESET is this boot's reset
@@ -87,7 +88,7 @@ namespace Kvasir { namespace PM {
     }   // namespace ChipResetMark
 
     namespace Detail {
-        // RP2350: REASON (Table 1250) and POWMAN CHIP_RESET (Table 489) as read, and the mark.
+        // RP2350: REASON (Table 1361) and POWMAN CHIP_RESET (Table 521) as read, and the mark.
         struct Rp2350Reset {
             bool wdForce;
             bool wdTimer;
@@ -129,15 +130,15 @@ namespace Kvasir { namespace PM {
         }
 
         // RP2040: whether the CLOCKS block kept an image's sources at the first init step - the one-hot
-        // CLK_REF_SELECTED / CLK_SYS_SELECTED (Tables 222/225) anything but their reset value 0x1 (clk_ref on the
+        // CLK_REF_SELECTED / CLK_SYS_SELECTED (Tables 223/226) anything but their reset value 0x1 (clk_ref on the
         // ROSC, clk_sys on clk_ref; 2.13.2): the reset that started this boot was of the cores alone.
         constexpr bool clocksKeptImageSources(std::uint32_t refSelected,
                                               std::uint32_t sysSelected) {
             return refSelected != 1U || sysSelected != 1U;
         }
 
-        // RP2040: CoreResetGuard's carried word, the mark's cores-only verdict, REASON (Table 548), CHIP_RESET
-        // (Table 191) and the mark.
+        // RP2040: CoreResetGuard's carried word, the mark's cores-only verdict, REASON (Table 569), CHIP_RESET
+        // (Table 192) and the mark.
         struct Rp2040Reset {
             bool coreResetCarried;
             bool coresOnly;
@@ -151,7 +152,7 @@ namespace Kvasir { namespace PM {
 
         constexpr ResetCause classify(Rp2040Reset const& r) {
             if(r.coreResetCarried) { return ResetCause::coreReset; }
-            // before REASON, which survives a reset of core 0 (Table 548): a watchdog reset followed by a debugger
+            // before REASON, which survives a reset of core 0 (Table 569): a watchdog reset followed by a debugger
             // reset is the debugger's
             if(r.coresOnly) { return ResetCause::coreReset; }
             if(r.wdForce) { return ResetCause::watchdogForce; }

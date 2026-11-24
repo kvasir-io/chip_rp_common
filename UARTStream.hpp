@@ -16,14 +16,14 @@
 // A completion that never comes (the channel aborted elsewhere, the UART or the DMA reset under it, the interrupt
 // enable lost) is told from a peer that holds the line: the producer's calls (write, writeReserve, writeCommit,
 // txFree, txIdle, txFailed) watch the channel. Progress is its TRANS_COUNT moving (one transfer per character frame
-// the FIFO sends: credit-based DREQs, RP2350 datasheet 12.6.4.2 md l.53900, RP2040 2.5.3.2), its completion pending
+// the FIFO sends: credit-based DREQs, RP2350 datasheet 12.6.4.2 md l.58956, RP2040 2.5.3.2), its completion pending
 // behind masked interrupts (DmaBase::completionPending), or - with ctsPinLocation - the peer saying it is not ready:
-// CTS deasserted (UARTFR.CTS reads 0: "the bit is 1 when nUARTCTS is LOW", RP2040 datasheet md l.20187, RP2350 md
-// l.47992) or changed since the last look (UARTRIS.CTSRMIS, "asserted if any of the modem status signals ...
-// change", RP2040 md l.19966, RP2350 l.47753). CTS counts only while the UART could send but holds characters it may
-// not: out of reset, UARTEN, TXE and TXDMAE set, and its TX FIFO not empty (UARTFR.TXFE, RP2040 md l.20180, RP2350
-// l.47985). The transmitter "checks nUARTCTS before transmitting each byte" (RP2350 12.1.4.1 md l.47654, RP2040 md
-// l.19865), so a peer that toggles CTS drains the FIFO, and a lost completion is found once it is empty however fast
+// CTS deasserted (UARTFR.CTS reads 0: "the bit is 1 when nUARTCTS is LOW", RP2040 datasheet md l.24522, RP2350 md
+// l.51520) or changed since the last look (UARTRIS.CTSRMIS, "asserted if any of the modem status signals ...
+// change", RP2040 md l.24213, RP2350 l.51208). CTS counts only while the UART could send but holds characters it may
+// not: out of reset, UARTEN, TXE and TXDMAE set, and its TX FIFO not empty (UARTFR.TXFE, RP2040 md l.24515, RP2350
+// l.51513). The transmitter "checks nUARTCTS before transmitting each byte" (RP2350 12.1.4.1 md l.51103, RP2040 md
+// l.24108), so a peer that toggles CTS drains the FIFO, and a lost completion is found once it is empty however fast
 // the peer toggles; a UART reset or disabled while the peer holds CTS is found at the bound too. A peer that holds CTS
 // with the FIFO full is waited for as long as it says so. Otherwise no progress for `txStallTimeout` (twice a
 // character frame plus 1 ms, on Clock) ends the run in flight:
@@ -53,8 +53,8 @@
 // unread data, else the ring stalls (counted) and the 32-entry FIFO - then RTS, when the config names it, or the
 // overrun flag - takes over until readCommit() makes room. The read cursor comes from TRANS_COUNT, never from
 // WRITE_ADDR: reading WRITE_ADDR of a wrapping transfer gives wrong values, TRANS_COUNT "always decrements
-// linearly" and, like the addresses, counts completed writes (RP2040-E12, RP2040 data sheet md l.29519-29530; the
-// RP2350 dropped the address adjustment for wrapping transfers altogether, 12.6.1 md l.53652).
+// linearly" and, like the addresses, counts completed writes (RP2040-E12, RP2040 data sheet md l.34593-34618; the
+// RP2350 dropped the address adjustment for wrapping transfers altogether, 12.6.1 md l.58645).
 // The UART's receive and receive-timeout interrupts stay off: a FIFO the DMA services must not be touched by
 // software (RP2040 2.5.3.2, RP2350 12.6.4.2). Its error interrupts (overrun, break, parity, framing) count.
 //
@@ -69,7 +69,7 @@
 // restart is void: readCommit() returns false for it and commits nothing.
 //
 // Flow control: `rtsPinLocation` / `ctsPinLocation` in the config route the pins and set UARTCR.RTSEN/CTSEN; RTS
-// is deasserted at the RX FIFO's watermark (RP2350 12.1.4.1 md l.47640-47646, RP2040 4.2.4), so a stalled ring
+// is deasserted at the RX FIFO's watermark (RP2350 12.1.4.1 md l.51089-51095, RP2040 4.2.4), so a stalled ring
 // holds the line instead of overrunning.
 //
 // Masked interrupts (a flash erase) delay only the segment ends: the channel fills the current segment by itself,
@@ -311,10 +311,10 @@ namespace Kvasir { namespace UART {
 
         /// What the UART needs, and what a set-up would make good (the header comment). `needsSetUp`: it was reset,
         /// disabled, or a side of it this stream uses switched off - the enables its Startup steps write: UARTCR.UARTEN
-        /// (resets to 0: RP2040 datasheet Table 433 md l.20316, RP2350 Table 1036 md l.48119), TXE / RXE (reset 1, md
-        /// l.20299-20300 / l.48103-48104), UARTDMACR.TXDMAE / RXDMAE (reset 0, md l.20495-20496 / l.48298-48299).
-        /// `wasReset`: held in reset, or reset since its set-up - UARTIBRD reads 0, its reset value (RP2040 Table 430 md
-        /// l.20225, RP2350 Table 1033 md l.48035), and a set-up writes a divisor of 1 or more: its FIFOs and shift
+        /// (resets to 0: RP2040 datasheet Table 454 md l.24646, RP2350 Table 1089 md l.51658), TXE / RXE (reset 1, md
+        /// l.24640-24641 / l.51642-51643), UARTDMACR.TXDMAE / RXDMAE (reset 0, md l.24840-24841 / l.51839-51840).
+        /// `wasReset`: held in reset, or reset since its set-up - UARTIBRD reads 0, its reset value (RP2040 Table 451 md
+        /// l.24560, RP2350 Table 1086 md l.51564), and a set-up writes a divisor of 1 or more: its FIFOs and shift
         /// registers are gone. A disabled UART "completes the current character before stopping" (UARTEN, above) and
         /// keeps its FIFOs. `rxDown`: the receive side took nothing meanwhile (reset, UARTEN, RXE or RXDMAE). Its
         /// registers are read only out of reset. Either side's watch reads it, under its own tag.
@@ -417,8 +417,8 @@ namespace Kvasir { namespace UART {
         }
 
         /// Under TxTag: every byte of the run in flight went to the UART - the channel's count at 0 (TRANS_COUNT
-        /// "updating automatically each time a write transfer completes", RP2040 datasheet Table 123 md l.5390,
-        /// RP2350 Table 1150 md l.54843) and its read address at the run's end (DmaBase::readAddress). A DMA reset
+        /// "updating automatically each time a write transfer completes", RP2040 datasheet Table 124 md l.6359,
+        /// RP2350 Table 1258 md l.60076) and its read address at the run's end (DmaBase::readAddress). A DMA reset
         /// clears both, and READ_ADDR 0 is no run's end; a DMA held in reset is not read.
         static bool txRunDone_()
             requires streamsTx
@@ -716,7 +716,7 @@ namespace Kvasir { namespace UART {
         // Under RxTag, with the ring's count at 0 and a segment running: whether that 0 is the segment's end - the
         // channel still enabled and the ring's (RING_SIZE as configured). A DMA reset puts CTRL (EN, RING_SIZE) and
         // TRANS_COUNT to 0; an abort (DmaBase::abort clears EN first) "clears the transfer counter" in the middle of a
-        // segment (RP2040 datasheet 2.5.5.3 md l.4917, RP2350 12.6.8.3 md l.54191). Either 0 says nothing about what
+        // segment (RP2040 datasheet 2.5.5.3 md l.5721, RP2350 12.6.8.3 md l.59241). Either 0 says nothing about what
         // the channel wrote.
         static bool zeroIsSegmentEnd_()
             requires streamsRx

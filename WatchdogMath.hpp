@@ -3,11 +3,11 @@
 // library only, so tests/watchdog_math_test.cpp checks the same arithmetic the driver writes.
 //
 // The facts (RP2040 datasheet, RP2350 datasheet; md lines of their Markdown conversions):
-//   - LOAD is 24 bits, 0xffffff at most (RP2350 Table 1249, md l.58285-58290; RP2040 Table 547, md l.25591-25597).
-//   - RP2040-E1: the RP2040's counter is decremented twice per tick, so LOAD is twice the ticks (4.7.3, md l.25482-25488;
-//     errata RP2040-E1, md l.29693-29698): 0xffffff / 2 ticks at most.
-//   - The tick divides clk_ref by a nine-bit cycle count (RP2350 TICKS WATCHDOG_CYCLES, Table 631, md l.28726-28731;
-//     RP2040 WATCHDOG TICK.CYCLES, Table 550, md l.25639-25647): 511 at most. On the RP2040 that tick is the TIMER's
+//   - LOAD is 24 bits, 0xffffff at most (RP2350 Table 1360, md l.64174-64183; RP2040 Table 568, md l.30243-30252).
+//   - RP2040-E1: the RP2040's counter is decremented twice per tick, so LOAD is twice the ticks (4.7.3, md l.30088-30094;
+//     errata RP2040-E1, md l.34771-34773): 0xffffff / 2 ticks at most.
+//   - The tick divides clk_ref by a nine-bit cycle count (RP2350 TICKS WATCHDOG_CYCLES, Table 663, md l.31840-31847;
+//     RP2040 WATCHDOG TICK.CYCLES, Table 571, md l.30304-30312): 511 at most. On the RP2040 that tick is the TIMER's
 //     too (4.7.2), so it stays at 1 us.
 #include <algorithm>
 #include <chrono>
@@ -19,7 +19,7 @@ namespace Kvasir { namespace Detail {
         static constexpr std::uint64_t maxLoad = 0xffffff;   // LOAD[23:0]
 
         /// RP2040-E1: the counter goes down by two per tick (RP2040 only; the RP2350 data sheet
-        /// 12.9 has no such note and its TIME field counts microseconds, Table 1248).
+        /// 12.9 has no such note and its TIME field counts microseconds, Table 1359).
         static constexpr std::uint64_t decrementsPerTick = Rp2040 ? 2 : 1;
 
         static constexpr std::uint64_t totalCycles{OverrunUs * ClockHz / 1'000'000};
@@ -42,7 +42,7 @@ namespace Kvasir { namespace Detail {
         static_assert(cyclesPerTick <= 511,
                       "Watchdog timeout too long: CyclesPerTick exceeds the 9-bit tick divider "
                       "(max 511, RP2350 "
-                      "datasheet Table 631; ~714 s at 12 MHz)");
+                      "datasheet Table 663; ~714 s at 12 MHz)");
 
         /// Ticks from a feed to the reset, and what LOAD is written with.
         static constexpr std::uint64_t ticks = (totalCycles + cyclesPerTick - 1) / cyclesPerTick;

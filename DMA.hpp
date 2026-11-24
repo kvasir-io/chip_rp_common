@@ -314,8 +314,8 @@ namespace Kvasir { namespace DMA {
         static constexpr auto initStepPeripheryEnable = list(Nvic::makeEnable(InterruptIndexs{}));
 
         /// The controller set up again after a reset under its users: RESETS.DMA held, or pulsed, puts every channel
-        /// and INTEn back to their reset values (INTE0 resets to 0, RP2040 datasheet Table 138 md l.5531, RP2350
-        /// Table 1165 md l.55015: no completion interrupt any more). Out of reset (RESET_DONE
+        /// and INTEn back to their reset values (INTE0 resets to 0, RP2040 datasheet Table 139 md l.6639, RP2350
+        /// Table 1273 md l.60363: no completion interrupt any more). Out of reset (RESET_DONE
         /// waited for) and this instance's interrupt enable written as at startup - except the bits an abort() holds
         /// clear right now (RP2040-E13, abort()'s comment): enabled mid-abort, the late completion of an aborted
         /// channel would reach its callback once more. True if it had to write. The transfers that ran are gone: each
@@ -570,7 +570,7 @@ namespace Kvasir { namespace DMA {
 
         /// Whether `Channel`'s completion is raised on this instance's line and not handled yet: its bit in INTSn,
         /// "active channel interrupt requests which are currently causing IRQ n to be asserted" (RP2040 datasheet
-        /// Table 140 md l.5577, RP2350 Table 1167 md l.55058). With interrupts held off, a finished transfer reads so
+        /// Table 141 md l.6690, RP2350 Table 1275 md l.60409). With interrupts held off, a finished transfer reads so
         /// until onIsr() runs; a channel whose interrupt enable was lost never does.
         template<DMAChannel Channel>
         static bool completionPending() {
@@ -588,7 +588,7 @@ namespace Kvasir { namespace DMA {
         }
 
         /// The next address `Channel` reads: READ_ADDR "updates automatically each time a read completes" (RP2040
-        /// datasheet Table 121 md l.5358, RP2350 Table 1148 md l.54800). After the last read of a sequence that
+        /// datasheet Table 122 md l.6324, RP2350 Table 1256 md l.60026). After the last read of a sequence that
         /// increments it, the sequence's end; 0 after a DMA reset (its reset value).
         template<DMAChannel Channel>
         static std::uint32_t readAddress() {
@@ -597,7 +597,7 @@ namespace Kvasir { namespace DMA {
         }
 
         /// One read of `Channel`'s CTRL: EN, BUSY and RING_SIZE. A DMA reset puts RING_SIZE and EN to 0 (RP2040
-        /// datasheet Table 124 md l.5436 / l.5448, RP2350 Table 1151 md l.54890 / l.54915): a ring channel's RING_SIZE
+        /// datasheet Table 125 md l.6411 / l.6416, RP2350 Table 1259 md l.60127 / l.60134): a ring channel's RING_SIZE
         /// then reads 0, which tells a channel that was reset from one that was only paused (EN cleared) or aborted.
         struct ChannelState {
             bool     enabled;
@@ -628,8 +628,8 @@ namespace Kvasir { namespace DMA {
 
         /// Restart an idle `Channel` for `count` transfers from where its addresses are now (a ring channel goes on
         /// where it wrapped), CTRL and callback as they are: one write to AL1_TRANS_COUNT_TRIG, "writing a nonzero
-        /// value will reload the channel counter and start the channel" (RP2040 2.5.7 l.5012, RP2350 12.6.10
-        /// l.54300); un-reprogrammed READ/WRITE_ADDR continue (RP2350 12.6.2.1). On the RP2350 the write also sets
+        /// value will reload the channel counter and start the channel" (RP2040 2.5.7 l.6014, RP2350 12.6.10
+        /// l.59529); un-reprogrammed READ/WRITE_ADDR continue (RP2350 12.6.2.1). On the RP2350 the write also sets
         /// TRANS_COUNT.MODE (31:28) to 0, NORMAL (12.6.2.2.1): `count` must stay below 2^28 there.
         template<DMAChannel Channel>
         static void rearm(std::uint32_t count) {
@@ -649,7 +649,7 @@ namespace Kvasir { namespace DMA {
         // in one call (RP2350 datasheet 12.6.8.3).
         //
         // The sequence covers both chips' errata:
-        // - RP2040-E13 (RP2040 datasheet 2.5.5.3 and errata, md l.4921, l.29532-29551):
+        // - RP2040-E13 (RP2040 datasheet 2.5.5.3 and errata, md l.5725, l.34618-34623):
         //   CHAN_ABORT clears before in-flight transfers land, and their completion then
         //   asserts the channel's interrupt. So the interrupt enable is cleared first,
         //   CTRL.BUSY is polled (not only CHAN_ABORT), the spurious flag is cleared, and
@@ -657,10 +657,10 @@ namespace Kvasir { namespace DMA {
         //   (setUpAgainIfReset(), from another context or core) enables them mid-abort, and the restore sets back the
         //   aborted channels' bits only - another abort's held bits stay clear (one abort per channel at a time: a
         //   channel's driver aborts it).
-        // - RP2350-E5 (RP2350 datasheet 12.6.8.3 and errata, md l.54201, l.66506-66520): an
+        // - RP2350-E5 (RP2350 datasheet 12.6.8.3 and errata, md l.59245, l.76660-76669): an
         //   aborted channel can fire its CHAIN_TO and be re-triggered on the last cycle of the
         //   abort. So EN is cleared and CHAIN_TO pointed at the channel itself ("prevents
-        //   chaining", 12.6.3.2, md l.53837) before the abort, and CHAN_ABORT is polled until
+        //   chaining", 12.6.3.2, md l.58826) before the abort, and CHAN_ABORT is polled until
         //   clear.
         // start() and configure() rewrite the whole CTRL, so nothing has to be put back.
         //

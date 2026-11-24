@@ -7,7 +7,7 @@
 // erases or rewrites them.
 //
 // The QMI samples a read RXDELAY half clk_sys cycles after the SCK edge it launches the next bit on (RP2350 datasheet
-// 12.14.3, M0_TIMING Table 1297), and the flash puts its bit out half an SCK period - CLKDIV half clk_sys cycles -
+// 12.14.3, M0_TIMING Table 1406), and the flash puts its bit out half an SCK period - CLKDIV half clk_sys cycles -
 // before that edge. An RXDELAY below CLKDIV therefore samples inside the bit at any clk_sys up to the one the divider
 // was chosen for (the boot's timing, a degraded boot's, the resus's at clk_ref: clock_config.hpp degradedFlashTiming,
 // Flash::XipReadMode::timingAtClkRef). The full clock's timing does not: its RXDELAY (3 at 200 MHz, 2 at 150 MHz) is
@@ -138,12 +138,18 @@ namespace Kvasir { namespace Clocks {
                       "withinTolerance: 1 % either way, never for an unknown clock");
     }   // namespace Detail
 
+    /// The full clock clk_sys was counted at against the crystal where the clock init made the tree's flash timing
+    /// final, in kHz; 0 while it was not (a boot whose clk_sys did not count at the full clock runs the flash on the
+    /// slow timing, a degraded tree until its switch-up). What xipTimingTrusted() and onVerifiedFullClock() hold a
+    /// count of clk_sys to; a status report names it.
+    [[nodiscard]] inline std::uint32_t fastTimingKhz() { return Detail::fastTimingKhz; }
+
     /// clk_sys counted against the crystal, in kHz: 0 when clk_ref does not run from the crystal undivided, the
     /// crystal is not known yet (before peripheryClockInit) or the count did not finish.
     [[nodiscard]] inline std::uint32_t clkSysKhz() {
         using Clk = Kvasir::Peripheral::CLOCKS::Registers<>;
         if(Detail::crystalKhz == 0) { return 0; }
-        // CLK_REF_SELECTED is one-hot over CLK_REF_CTRL.SRC (RP2040 datasheet Table 222, RP2350 Table 558)
+        // CLK_REF_SELECTED is one-hot over CLK_REF_CTRL.SRC (RP2040 datasheet Table 223, RP2350 Table 590)
         constexpr std::uint32_t onXosc = 1U
                                       << std::to_underlying(Clk::CLK_REF_CTRL::SRCVal::xosc_clksrc);
         bool const              onCrystal
@@ -160,7 +166,7 @@ namespace Kvasir { namespace Clocks {
 
     namespace Detail {
         // Whether an M0_TIMING's sample delay lies below its divider (the top of this header): it reads right at any
-        // clk_sys up to the one the divider was made for. CLKDIV 0 divides by 256 (RP2350 Table 1297).
+        // clk_sys up to the one the divider was made for. CLKDIV 0 divides by 256 (RP2350 Table 1406).
         [[nodiscard]] constexpr bool readsAtAnySlowerClock(std::uint32_t rxdelay,
                                                            std::uint32_t clkdivField) {
             return rxdelay < (clkdivField == 0 ? 256U : clkdivField);

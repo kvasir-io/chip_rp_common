@@ -125,8 +125,8 @@ namespace Kvasir { namespace PWM {
             }
         }
 
-        // Slice Ch's bit of INTR / INTE / INTS: bit Ch (RP2040 datasheet Table 523, md l.24894; RP2350 datasheet
-        // Table 1138, md l.53356)
+        // Slice Ch's bit of INTR / INTE / INTS: bit Ch (RP2040 datasheet Table 544, md l.29272; RP2350 datasheet
+        // Table 1246, md l.58330)
         template<typename Reg,
                  std::size_t Ch>
         constexpr auto getChField() {
@@ -245,8 +245,8 @@ namespace Kvasir { namespace PWM {
 
         static void safeState() {
             // A fatal path may come before this block is out of reset (a panic in the clock set-up): its registers
-            // are not ready until RESETS.RESET_DONE.PWM is set (RP2040 DS 2.14.3 Table 204, bit 14; RP2350 DS
-            // 7.5.3 Table 537, bit 16), and an output still in reset drives nothing.
+            // are not ready until RESETS.RESET_DONE.PWM is set (RP2040 DS 2.14.3 Table 205, bit 14; RP2350 DS
+            // 7.5.3 Table 569, bit 16), and an output still in reset drives nothing.
             if(get<0>(apply(read(Rp::Block<Kvasir::Peripheral::PWM::Registers<>>::resetDone))) == 0)
             {
                 return;

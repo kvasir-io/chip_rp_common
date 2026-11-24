@@ -1,9 +1,9 @@
 #pragma once
 // The QMI's M0_TIMING fields for the flash (clock_config.hpp's flashTiming() deposits them into the register):
 // register-free, the standard library only, so tests/flash_timing_math_test.cpp checks the arithmetic the clock init
-// writes. The field ranges (RP2350 datasheet 12.14, Mx_TIMING, md l.60486-60489): CLKDIV [7:0] divisors 1..255 (256 as
+// writes. The field ranges (RP2350 datasheet 12.14, Mx_TIMING, md l.66438-66441): CLKDIV [7:0] divisors 1..255 (256 as
 // 0), RXDELAY [10:8] in half clk_sys cycles, MIN_DESELECT [16:12] clk_sys cycles; input sampling 12.14.3.1 (md
-// l.60103-60105). The divider floor of 2 and the 7.5 ns sample point are this package's choices (below).
+// l.66051-66053). The divider floor of 2 and the 7.5 ns sample point are this package's choices (below).
 #include <cstdint>
 
 namespace Kvasir { namespace DefaultClockSettings { namespace Detail {

@@ -17,12 +17,14 @@ cmake_minimum_required(VERSION 3.28)
 # * crystal_counts_test.cpp: the crystal check's counts (CrystalCounts.hpp): when they settle, the record's worst step
 #   split at the settled run and the counts discarded, against the loop before the split and the split worked out
 #   afterwards.
+# * otp_sbpi_test.cpp: the SBPI burn of an OTP row (OtpSbpi.hpp) on a simulated bridge, access by access against the
+#   boot ROM's programming sequence (varm_otp.c), with both DPCRs; a MISS, a silent bridge and a PMC busy for good.
 # * pin_function_test.cpp: the pin-function formulas and the drivers' pin check (PinConfig.hpp functionSelect,
-#   isValidPin, the refusal's text) against RP2040 Table 2 / RP2350 Table 645.
+#   isValidPin, the refusal's text) against RP2040 Table 2 / RP2350 Table 677.
 # * register_alias_test.cpp, pll_search_test.cpp: the RP alias backend on the Kvasir SDK's register mock, the PLL search
 #   against an exhaustive exact search (the SDK's headers and test support: the sibling checkout, else fetched).
 # * sio_state_test.cpp: the SIO's shared states (RegisterAlias.hpp) on the same mock, for each chip: GPIO_OUT/OE and
-#   their SET/CLR/XOR against RP2040 Table 16 / RP2350 Table 17, one pin through two of them in one step refused.
+#   their SET/CLR/XOR against RP2040 Table 17 / RP2350 Table 17, one pin through two of them in one step refused.
 # * dma_crc_hold_test.cpp: the DMA CRC sniffer's debug check (DmaCrcHold.hpp) at debug-check levels 2 and 0.
 # * i2c_math_test.cpp, watchdog_math_test.cpp, flash_timing_math_test.cpp: the I2C SCL counts (I2CMath.hpp), the
 #   watchdog tick and LOAD incl. RP2040-E1 (WatchdogMath.hpp), the QMI flash timing (FlashTimingMath.hpp) against the
@@ -127,6 +129,12 @@ add_executable(crystal_counts_test crystal_counts_test.cpp)
 target_include_directories(crystal_counts_test PRIVATE ${_chip_rp_common})
 target_compile_options(crystal_counts_test PRIVATE ${_warnings})
 add_test(NAME crystal_counts_test COMMAND crystal_counts_test)
+
+# ---- the SBPI burn of an OTP row (OtpSbpi.hpp): the words (static_assert), the sequence on a simulated bridge
+add_executable(otp_sbpi_test otp_sbpi_test.cpp)
+target_include_directories(otp_sbpi_test PRIVATE ${_chip_rp_common})
+target_compile_options(otp_sbpi_test PRIVATE ${_warnings})
+add_test(NAME otp_sbpi_test COMMAND otp_sbpi_test)
 
 # ---- the pin-function formulas (PinConfig.hpp) against the datasheets' tables, for all three variants: building is the
 # test (static_assert). PinConfig.hpp wants a chip identity; the test names the variants itself.
@@ -250,6 +258,7 @@ list(
     adc_math_test.cpp
     reset_cause_test.cpp
     crystal_counts_test.cpp
+    otp_sbpi_test.cpp
     watchdog_math_test.cpp
     flash_timing_math_test.cpp)
 set(_abs_sources)

@@ -64,7 +64,7 @@ namespace Kvasir { namespace Pio {
                       "outputHz is not reachable from clockSpeed with a 16.8 PIO divider");
 
         /// The same, exact: clockSpeed x 256 / (2 x (256 INT + FRAC)) (RP2350 datasheet 11.5.5
-        /// and Table 995, SMx_CLKDIV: frequency = clock / (INT + FRAC / 256)).
+        /// and Table 1051, SMx_CLKDIV: frequency = clock / (INT + FRAC / 256)).
         static constexpr Prescaler::Rational achieved = [] {
             auto const [integer, fraction] = Kvasir::Pio::getDiv(Config::clockDiv);
             return Prescaler::Rational{std::uint64_t{Config::clockSpeed} * 256U,

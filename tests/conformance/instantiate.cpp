@@ -106,7 +106,7 @@ struct PwmConfig {
     static constexpr auto initDuty   = 0;
 };
 
-// the first ADC input of the part: GPIO26 / ADC0 on the RP2040 (RP2040 datasheet 5.5.2.2, md l.28814) and the
+// the first ADC input of the part: GPIO26 / ADC0 on the RP2040 (RP2040 datasheet 5.5.2.2, md l.33835) and the
 // RP2350A, GPIO40_ADC0 on the RP2350B (RP2350 data sheet 1.2.1.1 and 1.2.1.2, the QFN-60 and QFN-80 pin locations)
 #ifdef KVASIR_CHIP_RP2350B
 using AdcPin = PinLocation<0, 40>;
