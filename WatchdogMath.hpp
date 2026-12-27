@@ -40,7 +40,7 @@ namespace Kvasir { namespace Detail {
                                            (totalCycles + maxTicks - 1) / maxTicks));
 
         static_assert(cyclesPerTick <= 511,
-                      "Watchdog timeout too long: CyclesPerTick exceeds the 9-bit tick divider "
+                      "Watchdog timeout too long: cyclesPerTick exceeds the 9-bit tick divider "
                       "(max 511, RP2350 "
                       "datasheet Table 663; ~714 s at 12 MHz)");
 

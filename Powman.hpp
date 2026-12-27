@@ -18,7 +18,7 @@
 // alarm on the powman_timer interrupt, which can also power the chip up. Every register
 // write carries the password 0x5AFE in its upper half; the driver supplies it.
 //
-//   using AonTimer = Kvasir::Powman::AonTimer<HW::CrystalSpeed>;      // in the Startup list
+//   using AonTimer = Kvasir::Powman::AonTimer<HW::crystalSpeed>;      // in the Startup list
 //   AonTimer::set(std::chrono::milliseconds{...});                    // an epoch of your choosing
 //   auto const ms = AonTimer::now();                                  // std::chrono::milliseconds
 //

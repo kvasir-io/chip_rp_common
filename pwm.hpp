@@ -301,7 +301,7 @@ namespace Kvasir { namespace PWM {
     // Config::mode on it (pico-examples' measure_duty_cycle as a Startup-list peripheral).
     //
     //   struct DutyCounterConfig {
-    //       static constexpr auto clockSpeed = HW::ClockSpeed;              // clk_sys
+    //       static constexpr auto clockSpeed = HW::clockSpeedValue;         // clk_sys
     //       static constexpr auto mode       = Kvasir::PWM::CountMode::level;
     //       static constexpr auto clockDiv   = 100.0;   // one count per 100 cycles high
     //   };
@@ -331,7 +331,7 @@ namespace Kvasir { namespace PWM {
         using Regs                      = Kvasir::Peripheral::PWM::Registers<>::CH<slice>;
 
         /// The divider as the hardware holds it, 8.4 fixed point: clockDiv rounded down
-        /// to a sixteenth. DivExact says whether that rounding lost anything.
+        /// to a sixteenth. divExact says whether that rounding lost anything.
         static constexpr std::uint16_t div16 = static_cast<std::uint16_t>(Config::clockDiv * 16.0);
         static constexpr bool divExact     = static_cast<double>(div16) == Config::clockDiv * 16.0;
         static constexpr std::uint16_t top = Config::top;

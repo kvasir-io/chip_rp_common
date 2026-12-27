@@ -132,7 +132,7 @@ namespace Kvasir { namespace Clocks {
 
         // GPOUT has no glitchless mux: disable, wait two cycles of the old source, change AUXSRC, enable (RP2040
         // datasheet 2.15.3.2, RP2350 8.1.3.2). A previous image may have left it running; the pin step between this
-        // disable and the AUXSRC write in PeripheryConfig is the wait.
+        // disable and the AUXSRC write in initStepPeripheryConfig is the wait.
         static constexpr auto powerClockEnable = list(clear(Ctrl::enable));
 
         // The clock-output GPIO function: F9 on the RP2350, F8 on the RP2040.
@@ -185,7 +185,7 @@ namespace Kvasir { namespace Clocks {
     // The frequency counter FC0
     // -------------------------------------------------------------------------------------
     //
-    // Counts the edges of one clock against clk_ref for CountStep * 2^interval (interval 8,
+    // Counts the edges of one clock against clk_ref for countStep * 2^interval (interval 8,
     // the default: 251 us, see countTime()) and returns kHz with a 1/32 kHz fraction; MIN/MAX
     // only feed the PASS / FAIL flags. Register pokes only, so `measureRaw` runs from RAM
     // with interrupts off and inside the resus handler. The reference is clk_ref, i.e. the
@@ -196,10 +196,10 @@ namespace Kvasir { namespace Clocks {
     // interrupt, so a loop that measures while a Resus is armed must use measureGuarded(),
     // which masks interrupts for the count: an interrupted measure() would otherwise see
     // the handler's count and hand back its result, or wait on a counter the handler
-    // restarted. The polls on FC0_STATUS are bounded (PollLimit); a count that never
+    // restarted. The polls on FC0_STATUS are bounded (pollLimit); a count that never
     // finishes comes back with `timedOut` set.
     //
-    //     using Fc = Kvasir::Clocks::FrequencyCounter<HW::CrystalSpeed>;
+    //     using Fc = Kvasir::Clocks::FrequencyCounter<HW::crystalSpeed>;
     //     auto const f = Fc::measure(Kvasir::Clocks::Source::clkSys);   // f.khz, f.hz()
     //     bool const ok = Fc::check(Kvasir::Clocks::Source::clkSys, 199'000, 201'000);
     struct Frequency {
@@ -267,7 +267,7 @@ namespace Kvasir { namespace Clocks {
         static constexpr std::uint32_t noMin  = 0;
         static constexpr std::uint32_t noMax  = 0x1FF'FFFFU;
 
-        /// The count lasts CountStep * 2^interval (datasheet, FC0_INTERVAL: "0.98us *
+        /// The count lasts countStep * 2^interval (datasheet, FC0_INTERVAL: "0.98us *
         /// 2**interval"); interval is four bits.
         static constexpr std::chrono::nanoseconds countStep{980};
 
@@ -284,7 +284,7 @@ namespace Kvasir { namespace Clocks {
 
         /// One count of the source `src` (an FC0_SRC value), blocking for countTime(interval).
         /// `timedOut` is set, and the rest of the result meaningless, if the counter did not
-        /// go idle or did not finish within PollLimit polls.
+        /// go idle or did not finish within pollLimit polls.
         [[KVASIR_RAM_FUNC_ATTRIBUTES]] static Frequency measureRaw(std::uint32_t src,
                                                                    std::uint32_t interval,
                                                                    std::uint32_t minKhz,

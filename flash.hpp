@@ -42,7 +42,7 @@ namespace Kvasir { namespace Flash {
     }
 
     /// An XIP window address that names a flash byte (as eraseAndWrite() and the boot ROM's flash functions take
-    /// it, `address - XipBase`), moved to XipUntranslatedBase: where that byte is read in any image.
+    /// it, `address - xipBase`), moved to xipUntranslatedBase: where that byte is read in any image.
     [[nodiscard]] constexpr std::uint32_t untranslated(std::uint32_t xipAddress) {
         return xipAddress - xipBase + xipUntranslatedBase;
     }

@@ -19,9 +19,9 @@
 //     chip-level reset sources ... also reset the system watchdog peripheral. This includes watchdog scratch registers
 //     SCRATCH0 -> SCRATCH7", 7.3.1) and a RUN-pin, power-on or brown-out reset clears on the RP2040 (rst_n_run, 4.7.4 /
 //     2.13.1; a rescue, a PSM restart, keeps them). Neither a SYSRESETREQ nor a watchdog reset of the PSM stages
-//     touches it. Each boot's first step writes it (Rp::firstInit, BootSequence.hpp): `Fresh` when it found no mark -
-//     CHIP_RESET is this reset's - else `Earlier` - CHIP_RESET is an earlier boot's -, or on the RP2040 `CoresOnly`:
-//     as Earlier, and this reset was of the cores alone.
+//     touches it. Each boot's first step writes it (Rp::firstInit, BootSequence.hpp): `fresh` when it found no mark -
+//     CHIP_RESET is this reset's - else `earlier` - CHIP_RESET is an earlier boot's -, or on the RP2040 `coresOnly`:
+//     as `earlier`, and this reset was of the cores alone.
 //   - RP2040, a reset of the cores alone: AIRCR.SYSRESETREQ "only resets the Cortex-M0+ processor core (not the Debug
 //     or PMU)" (2.4.2.9, md l.4114), so the CLOCKS block keeps the sources the image set. Every watchdog reset Kvasir
 //     arms resets the CLOCKS stage of the power-on state machine (PSM.WDSEL bit 2, Table 200 md l.9424; set by both
@@ -34,7 +34,7 @@
 //     the dividers, not the source selection.) Not told apart: a reset of the cores of an
 //     image that never left those reset sources (a reset before its clock init, a degraded boot on the ROSC) - it
 //     reads as REASON says; and a reset of the cores that finds no mark (the image before wrote none) is judged
-//     `Fresh`. A RAM_ONLY image started without a reset over a running image (its J-Link script) finds that image's
+//     `fresh`. A RAM_ONLY image started without a reset over a running image (its J-Link script) finds that image's
 //     clocks and reads as core_reset.
 #include <cstdint>
 

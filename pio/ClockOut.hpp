@@ -40,7 +40,7 @@ namespace Kvasir { namespace Pio {
     ///   programOffset, gpioBase  as PioStateMachine.hpp
     ///
     /// The 16.8 divider cannot hit most frequencies exactly; the achievable one is checked
-    /// against the tolerance at compile time and reported by `AchievedHz`.
+    /// against the tolerance at compile time and reported by `achievedHz`.
     template<typename Pin, typename Config_>
     struct ClockOut
       : StartupOf<

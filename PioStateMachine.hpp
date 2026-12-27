@@ -28,7 +28,7 @@
 //   })> {};
 //
 //   struct BlinkSmConfig {
-//       static constexpr auto clockSpeed  = HW::ClockSpeed;         // clk_sys (the divider's base)
+//       static constexpr auto clockSpeed  = HW::clockSpeedValue;    // clk_sys (the divider's base)
 //       static constexpr auto pioInstance = 0;                      // PIO0..2
 //       static constexpr auto smInstance  = 0;                      // 0..3
 //       static constexpr auto setPins     = brigand::list<HW::Pin::led>{};   // `set pins`
@@ -63,7 +63,10 @@
 //   movStatus (none), movStatusN (0)   what `mov x, status` reports (MovStatus)
 //   driveStrength (4 mA), slewFast (false)   the machine's pads
 //   pullUpPins, pullDownPins (empty)   pulls on any of the machine's pins (inPullUp: on
-//                              every input pin)
+//                              every input pin). RP2350 A2: a pulled-down input can hold
+//                              itself at about 2.2 V and read high, and "PIO programs can't
+//                              toggle pad controls" to get round it: external pull-down of
+//                              8.2 kOhm or less (erratum RP2350-E9, datasheet appendix D.5.1)
 //   outputInverted, oeInverted (empty)   GPIO OUTOVER / OEOVER = invert for these pins: a
 //                              clock idling high, an open-drain line driven through
 //                              `set pindirs` (pico-sdk gpio_set_outover / _oeover)
@@ -142,7 +145,7 @@ namespace Kvasir { namespace Pio {
         }
 
         // What a StateMachine's program must say (Asm.hpp's Program does): its directives - .fifo,
-        // .in, .out, .set, .mov_status (-1 = not given, and FifoMode txrx, the default, is taken
+        // .in, .out, .set, .mov_status (-1 = not given, and fifoMode txrx, the default, is taken
         // as not given), its .origin (-1 = none) - and its .side_set (ProgramWithSideset below).
         template<typename P>
         concept ProgramWithDirectives = requires {

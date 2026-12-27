@@ -6,7 +6,8 @@ name: CI
 # check covers the firmware compiler too.
 # conformance-rp2040 / conformance-rp2350: the RP chips' conformance tree (tests/conformance), Kvasir_SDK
 # package-conformance.yml, once per chip: it fetches the chip (master, its core submodule) and puts this checkout in as
-# the chip's src/chip/rp_common, so the tree tests these headers with the chip as it is. Its clang-tidy jobs (rp2040, and
+# the chip's src/chip/rp_common, so the tree tests these headers with the chip as it is; its ctest also runs the
+# drivers' host tests on the generated register headers (tests/conformance/host). Its clang-tidy jobs (rp2040, and
 # RP2350A for the rp2350) take each tree in two slices: ~230 units at ~16 s CPU each, on a runner's 4 vCPUs 11-18 min
 # in one job when the cache misses.
 

@@ -102,6 +102,9 @@ namespace Kvasir { namespace SPI {
                 std::uint32_t rxLeft{};
                 bool          txBusy{};
                 bool          rxBusy{};
+                /// DmaBase::busError: the channel halted, its transfer cut short
+                bool txBusError{};
+                bool rxBusError{};
                 /// Aborts whose wait for the shifter ran out (a wedged block, or a bus below ~64 kHz).
                 std::uint32_t shifterWaitsExhausted{};
             };
@@ -208,14 +211,18 @@ namespace Kvasir { namespace SPI {
                 }
 
                 static Snapshot snapshot() {
+                    auto const tx = Dma::template channelState<txChannel>();
+                    auto const rx = Dma::template channelState<rxChannel>();
                     return Snapshot{
                       .sr                    = get<0>(apply(read(Regs::SSPSR::FULLREGISTER))),
                       .ris                   = get<0>(apply(read(Regs::SSPRIS::FULLREGISTER))),
                       .cr0                   = get<0>(apply(read(Regs::SSPCR0::FULLREGISTER))),
                       .txLeft                = Dma::template remaining<txChannel>(),
                       .rxLeft                = Dma::template remaining<rxChannel>(),
-                      .txBusy                = !Dma::template ready<txChannel>(),
-                      .rxBusy                = !Dma::template ready<rxChannel>(),
+                      .txBusy                = tx.busy,
+                      .rxBusy                = rx.busy,
+                      .txBusError            = tx.busError,
+                      .rxBusError            = rx.busError,
                       .shifterWaitsExhausted = shifterWaitsExhausted_,
                     };
                 }
@@ -229,9 +236,9 @@ namespace Kvasir { namespace SPI {
                       s.ris,
                       s.cr0,
                       s.txLeft,
-                      std::string_view{s.txBusy ? " (busy)" : ""},
+                      channelText_(s.txBusy, s.txBusError),
                       s.rxLeft,
-                      std::string_view{s.rxBusy ? " (busy)" : ""},
+                      channelText_(s.rxBusy, s.rxBusError),
                       s.shifterWaitsExhausted);
                 }
 
@@ -242,6 +249,11 @@ namespace Kvasir { namespace SPI {
                 inline static Kvasir::Core::IrqState irqs_{};   ///< PRIMASK as mask() found it
                 inline static std::uint8_t  dss_{7};   ///< SSPCR0.DSS as last written (init: 7)
                 inline static std::uint32_t shifterWaitsExhausted_{};
+
+                static constexpr std::string_view channelText_(bool busy,
+                                                               bool busError) {
+                    return busError ? " (bus error)" : busy ? " (busy)" : "";
+                }
 
                 /// Frames each PL022 FIFO holds (transferPolled()).
                 static constexpr std::uint32_t fifoDepth = 8;
@@ -307,7 +319,11 @@ namespace Kvasir { namespace SPI {
                       [gen]() {
                           bool const overrun = get<0>(apply(read(Regs::SSPRIS::rorris))) != 0;
                           if(overrun) { apply(set(Regs::SSPICR::roric)); }
-                          SPIQueuedHalf::Core::complete(gen, overrun);
+                          // a bus error raises the same interrupt: the frame is failed like an overrun's, and the
+                          // channels are cleared before the core starts the next request on them
+                          bool const busError = Dma::template busError<rxChannel>();
+                          if(busError) { abort(); }
+                          SPIQueuedHalf::Core::complete(gen, overrun || busError);
                       });
                 }
 

@@ -7,11 +7,14 @@
 // the pin only after SCK has travelled out, the device's output delay and the trip back - on a board where that round
 // trip is longer than half a bit, the rising-edge sample takes the bit in transition. A PIO machine takes its sample
 // on any cycle. This one runs SPI mode 3 (SCK idles high; out on the falling edge, latched on the rising one), MSB
-// first, 8-bit frames, four machine cycles a bit at divider 1 (SCK = clk_sys / 4), and samples each bit during the
-// NEXT one: 5 or 6 machine cycles after the falling edge that put it out (the next bit's first low cycle, or its
-// rising edge), the last bit one cycle later than that (it has no next bit, SCK stays high). Config states the
-// board's measured round trip (`misoRoundTripMinNs`/`MaxNs`, as the machine sees the pin: the synchroniser is
-// bypassed on MISO); the sample cycle is the one inside it nearest its middle, a static_assert when there is none.
+// first, 8-bit frames, `cyclesPerBit` machine cycles a bit at divider 1 (SCK = clk_sys / cyclesPerBit; 4 unless the
+// config says otherwise, 3 to 16; of an odd count the low phase is the shorter half), and samples each bit during the
+// NEXT one: cyclesPerBit + 1 .. 2 * cyclesPerBit - 2 machine cycles after the falling edge that put it out (at four
+// cycles a bit: 5 or 6, the next bit's first low cycle or its rising edge), the last bit one cycle later than that (it
+// has no next bit, SCK stays high). Config states the board's measured round trip (`misoRoundTripMin`/`Max`, as
+// the machine sees the pin: the synchroniser is bypassed on MISO); the sample cycle is the one inside it nearest its
+// middle, a static_assert when there is none. A divider above 1 is never used: it would stretch every cycle alike and
+// a fractional one jitters the edges (RP2350 datasheet 11.5.5).
 //
 // The machine: it waits at `wait 1 irq rel` for start()'s go (IRQ_FORCE), takes the transfer's bit count (autopull has
 // fetched it into the empty OSR), then runs. The next count comes only after the frame's completion, so it is never
@@ -57,17 +60,24 @@ namespace Kvasir { namespace SPI {
                  std::size_t CallbackSize,
                  typename Timing>
         struct PioSpiQueuedHalf {
-            static constexpr unsigned sampleLag = pioSpiSampleLag(PioSpiConfig::clockSpeed,
-                                                                  PioSpiConfig::misoRoundTripMinNs,
-                                                                  PioSpiConfig::misoRoundTripMaxNs);
-            static_assert(PioSpiConfig::misoRoundTripMinNs <= PioSpiConfig::misoRoundTripMaxNs,
-                          "misoRoundTripMinNs above misoRoundTripMaxNs");
+            /// Machine cycles a bit: SCK = clk_sys / cyclesPerBit.
+            static constexpr unsigned cyclesPerBit
+              = KVASIR_CONFIG_OR(PioSpiConfig, cyclesPerBit, 4U);
             static_assert(
-              sampleLag != 0,
-              "PioSpiQueued: at this clk_sys neither 5 nor 6 machine cycles after a falling edge "
-              "is "
-              "inside the bit the board's round trip (misoRoundTripMinNs..MaxNs) delivers");
-            using Program = PioSpiProgram<sampleLag == 0 ? 6 : sampleLag>;
+              cyclesPerBit >= 3 && cyclesPerBit <= 16,
+              "PioSpiQueued: cyclesPerBit from 3 to 16 (a bit needs `out`, `in` and `jmp`)");
+            static constexpr unsigned sampleLag = pioSpiSampleLag(PioSpiConfig::clockSpeed,
+                                                                  cyclesPerBit,
+                                                                  PioSpiConfig::misoRoundTripMin,
+                                                                  PioSpiConfig::misoRoundTripMax);
+            static_assert(PioSpiConfig::misoRoundTripMin <= PioSpiConfig::misoRoundTripMax,
+                          "misoRoundTripMin above misoRoundTripMax");
+            static_assert(sampleLag != 0,
+                          "PioSpiQueued: at this clk_sys and cyclesPerBit no sample cycle of the "
+                          "next bit is inside "
+                          "the bit the board's round trip (misoRoundTripMin..Max) delivers");
+            using Program
+              = PioSpiProgram<cyclesPerBit, sampleLag == 0 ? cyclesPerBit + 1 : sampleLag>;
 
             struct SmConfig {
                 static constexpr auto clockSpeed  = PioSpiConfig::clockSpeed;
@@ -82,15 +92,14 @@ namespace Kvasir { namespace SPI {
                 static constexpr auto   inputSyncBypass
                   = brigand::list<typename PioSpiConfig::Miso>{};
                 static constexpr auto pinsInitialHigh = brigand::list<typename PioSpiConfig::Sck>{};
-                static constexpr bool autopull        = true;
-                static constexpr unsigned pullThreshold = 8;   // one frame from each FIFO word
-                static constexpr bool     outShiftRight
-                  = false;   // MSB first: an 8-bit write fills bits 31..24
-                static constexpr bool     autopush = true;
-                static constexpr unsigned pushThreshold
-                  = 8;   // one frame into bits 7..0 of each word
-                static constexpr bool inShiftRight = false;
-                static constexpr auto driveStrength
+                // one frame from each FIFO word, MSB first (an 8-bit write fills bits 31..24), one into bits 7..0
+                static constexpr bool     autopull      = PioSpiShift::autopull;
+                static constexpr unsigned pullThreshold = PioSpiShift::pullThreshold;
+                static constexpr bool     outShiftRight = PioSpiShift::outShiftRight;
+                static constexpr bool     autopush      = PioSpiShift::autopush;
+                static constexpr unsigned pushThreshold = PioSpiShift::pushThreshold;
+                static constexpr bool     inShiftRight  = PioSpiShift::inShiftRight;
+                static constexpr auto     driveStrength
                   = KVASIR_CONFIG_OR(PioSpiConfig, driveStrength, Kvasir::Io::DriveStrength::mA8);
                 static constexpr bool slewFast = KVASIR_CONFIG_OR(PioSpiConfig, slewFast, true);
             };
@@ -114,7 +123,7 @@ namespace Kvasir { namespace SPI {
 
             static void runtimeInit() { Sm::runtimeInit(); }
 
-            /// The one rate: four machine cycles a bit at divider 1.
+            /// The one rate: cyclesPerBit machine cycles a bit at divider 1.
             static constexpr std::uint32_t rateHz
               = static_cast<std::uint32_t>(PioSpiConfig::clockSpeed / Program::cyclesPerBit);
 
@@ -128,8 +137,8 @@ namespace Kvasir { namespace SPI {
                 }
             };
 
-            /// The machine runs mode 3 at clk_sys / 4 only: a device must take mode 3 and at least that clock
-            /// (ceilingHz refuses a lower ceiling at compile time, rateOutOfReach).
+            /// The machine runs mode 3 at clk_sys / cyclesPerBit only: a device must take mode 3 and at least that
+            /// clock (ceilingHz refuses a lower ceiling at compile time, rateOutOfReach).
             static consteval Setup setup(Hal::ClockMode mode,
                                          Units::Hertz   maxClock) {
                 if(mode != Hal::ClockMode::mode3) { onlyMode3OnThePioSpiMaster(); }
@@ -149,6 +158,9 @@ namespace Kvasir { namespace SPI {
                 std::uint32_t rxLeft{};
                 bool          txBusy{};
                 bool          rxBusy{};
+                /// DmaBase::busError: the channel halted, its transfer cut short
+                bool txBusError{};
+                bool rxBusError{};
             };
 
             struct Hw {
@@ -233,14 +245,18 @@ namespace Kvasir { namespace SPI {
                 static void reinit() { abort(); }
 
                 static Snapshot snapshot() {
+                    auto const tx = Dma::template channelState<txChannel>();
+                    auto const rx = Dma::template channelState<rxChannel>();
                     return Snapshot{
-                      .fstat  = get<0>(apply(read(PioRegs::FSTAT::FULLREGISTER))),
-                      .fdebug = get<0>(apply(read(PioRegs::FDEBUG::FULLREGISTER))),
-                      .pc     = Sm::pc(),
-                      .txLeft = Dma::template remaining<txChannel>(),
-                      .rxLeft = Dma::template remaining<rxChannel>(),
-                      .txBusy = !Dma::template ready<txChannel>(),
-                      .rxBusy = !Dma::template ready<rxChannel>(),
+                      .fstat      = get<0>(apply(read(PioRegs::FSTAT::FULLREGISTER))),
+                      .fdebug     = get<0>(apply(read(PioRegs::FDEBUG::FULLREGISTER))),
+                      .pc         = Sm::pc(),
+                      .txLeft     = Dma::template remaining<txChannel>(),
+                      .rxLeft     = Dma::template remaining<rxChannel>(),
+                      .txBusy     = tx.busy,
+                      .rxBusy     = rx.busy,
+                      .txBusError = tx.busError,
+                      .rxBusError = rx.busError,
                     };
                 }
 
@@ -254,9 +270,9 @@ namespace Kvasir { namespace SPI {
                       s.fdebug,
                       s.pc,
                       s.txLeft,
-                      std::string_view{s.txBusy ? " (busy)" : ""},
+                      channelText_(s.txBusy, s.txBusError),
                       s.rxLeft,
-                      std::string_view{s.rxBusy ? " (busy)" : ""});
+                      channelText_(s.rxBusy, s.rxBusError));
                 }
 
             private:
@@ -277,6 +293,11 @@ namespace Kvasir { namespace SPI {
                 static constexpr std::uint32_t polledWaitSpins = 20'000;
 
                 inline static Kvasir::Core::IrqState irqs_{};
+
+                static constexpr std::string_view channelText_(bool busy,
+                                                               bool busError) {
+                    return busError ? " (bus error)" : busy ? " (busy)" : "";
+                }
 
                 /// Where a failed polled transfer stopped: the frames moved, the FIFO levels and flags, the PC.
                 static void logPolledLoss_([[maybe_unused]] Transfer const& t,
@@ -369,7 +390,11 @@ namespace Kvasir { namespace SPI {
                                 Sm::pc());
                           }
                           clearStalls_();
-                          PioSpiQueuedHalf::Core::complete(gen, stalled);
+                          // a bus error raises the same interrupt: the frame is failed like a stalled one, and the
+                          // channels are cleared before the core starts the next request on them
+                          bool const busError = Dma::template busError<rxChannel>();
+                          if(busError) { abort(); }
+                          PioSpiQueuedHalf::Core::complete(gen, stalled || busError);
                       });
                 }
 
@@ -404,8 +429,9 @@ namespace Kvasir { namespace SPI {
         };
     }   // namespace Detail
 
-    /// PioSpiConfig: clockSpeed (clk_sys), pioInstance, smInstance, programOffset (0), the pin types Sck, Mosi,
-    /// Miso, driveStrength (8 mA) and slewFast (true), and the board's MISO round trip misoRoundTripMinNs/MaxNs.
+    /// PioSpiConfig: clockSpeed (clk_sys), pioInstance, smInstance, programOffset (0), cyclesPerBit (4), the pin types
+    /// Sck, Mosi, Miso, driveStrength (8 mA) and slewFast (true), and the board's MISO round trip
+    /// misoRoundTripMin/Max (std::chrono, whole nanoseconds).
     template<typename PioSpiConfig,
              typename Clock,
              typename Dma,

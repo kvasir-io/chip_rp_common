@@ -185,7 +185,7 @@ namespace Kvasir { namespace Io {
 
     enum class DriveStrength { mA2, mA4, mA8, mA12 };
 
-    // Pad reset default is 4 mA with slow slew — OutputSpeed::Low maps to exactly
+    // Pad reset default is 4 mA with slow slew — OutputSpeed::low maps to exactly
     // that; higher speeds increase drive strength and enable fast slew.
     constexpr DriveStrength driveFromOutputSpeed(OutputSpeed os) {
         return os == OutputSpeed::low    ? DriveStrength::mA4
@@ -229,6 +229,12 @@ namespace Kvasir { namespace Io {
         };
     }   // namespace Action
 
+    // PullConfiguration::pullDown (makeInput's and a pin function's): on the RP2350 A2 the pull-down may not bring a
+    // pin low that was high or floating. With the input buffer on and the output off, a pad between VIL and VIH sources
+    // around 120 uA, holds itself at about 2.2 V and reads high; a driver or an external pull-down of 8.2 kOhm or less
+    // overcomes it (erratum RP2350-E9, datasheet appendix D.5.1; bank 0, fixed in the A3, not on the RP2040). To read
+    // a pulled-down pin there: pad IE off so that the pull-down works, IE on right before the read, off again after it
+    // - or drive the pin low for a moment first, where nothing else drives it.
     template<Io::PullConfiguration PC, int Port, int Pin>
     struct MakeAction<Action::Input<PC>, PinLocation<Port, Pin>>
       : decltype(MPL::list(

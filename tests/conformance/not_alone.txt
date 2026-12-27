@@ -5,6 +5,7 @@
 # compiles alone again comes off it (then the build compiles it alone).
 rp_common/Powman.hpp         rp2040  POWMAN is RP2350-only: #error on the RP2040 by design
 rp_common/Sha256.hpp         rp2040  the SHA-256 block is RP2350-only: #error on the RP2040 by design
+rp_common/BootLock.hpp       rp2040  the boot locks are RP2350-only: #error on the RP2040 by design
 rp_common/Trng.hpp           rp2040  the TRNG is RP2350-only: #error on the RP2040 by design
 rp_common/Qmi.hpp            rp2040  the QMI is RP2350-only: #error on the RP2040 by design
 rp_common/Rtc.hpp            rp2350  the RTC is RP2040-only: #error on the RP2350 by design

@@ -4,7 +4,7 @@
 // initialised memory. The order is fixed here; each chip gives its own steps and field lists as Rp::BootTraits
 // (chip/BootTraits.hpp):
 //   Core::startup()
-//   Multicore::resetCore1()        before this image touches RAM: a debugger's flash-and-reset or a SYSRESETREQ
+//   Multicore::pulseCore1Reset()   before this image touches RAM: a debugger's flash-and-reset or a SYSRESETREQ
 //                                  restarts core 0 only, and a core 1 the image before launched keeps running out of
 //                                  the RAM this one is about to fill (PSM FRCE_OFF.PROC1: RP2040 datasheet Table 199,
 //                                  RP2350 datasheet Table 563 - the one FRCE_OFF bit erratum RP2350-E19 allows to set)
@@ -40,7 +40,7 @@ namespace Kvasir::Rp {
 template<typename Traits>
 [[gnu::always_inline]] inline void firstInit() {
     Startup::Core::startup();
-    Multicore::resetCore1();
+    Multicore::pulseCore1Reset();
     Traits::afterCore1Parked();
     Traits::holdBlocksInReset();
     Traits::afterResetsHeld();

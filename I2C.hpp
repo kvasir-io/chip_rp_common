@@ -70,6 +70,11 @@ namespace Kvasir { namespace I2C {
                 static constexpr auto maxBaudRateError
                   = KVASIR_CONFIG_OR(I2CConfig_, maxBaudRateError, std::ratio<1, 100>{});
 
+                /// The pads' internal pull-ups on SDA and SCL, for a bus without its own: weak (32..86 kOhm at
+                /// 3.3 V on the RP2350), so short wires and a low rate. Kept through a bus recovery.
+                static constexpr bool internalPullUps
+                  = static_cast<bool>(KVASIR_CONFIG_OR(I2CConfig_, internalPullUps, false));
+
                 /// Each device at its own clock, switched between transfers (I2CQueued's
                 /// timing()); `baudRate` is then the fastest any device gets and the rate
                 /// the block starts with.
@@ -88,10 +93,11 @@ namespace Kvasir { namespace I2C {
             // clockSpeed
             // baudRate
             // maxBaudRateError
-            // i2cInstance
-            // SdaPinLocation
-            // SclPinLocation
-            // userConfigOverride
+            // instance
+            // sdaPinLocation
+            // sclPinLocation
+            // userConfigOverride   - (optional) register actions after the block's own configuration
+            // internalPullUps      - (optional)
             static constexpr auto instance = I2CConfig::instance;
             using Regs                     = Kvasir::Peripheral::I2C::Registers<instance>;
             using Config                   = Detail::Config<instance>;
@@ -172,15 +178,29 @@ namespace Kvasir { namespace I2C {
 
             static constexpr auto powerClockEnable = list(clear(Rp::Block<Regs>::reset));
 
+            static constexpr auto linePull = I2CConfig::internalPullUps
+                                             ? Io::PullConfiguration::pullUp
+                                             : Io::PullConfiguration::pullNone;
+
+            /// LineRecovery's released line: an input that keeps the configured pull.
+            template<typename Pin>
+            static constexpr auto makeReleased(Pin pin) {
+                return action(Io::Action::Input<linePull>{}, pin);
+            }
+
             static constexpr auto initStepPinConfig = list(
               typename Io::Detail::PinConfigFor<std::decay_t<decltype(I2CConfig::sdaPinLocation)>,
                                                 PinConfig::Function::i2cSda,
                                                 instance,
-                                                Config::i2cDrive(I2CConfig::baudRate)>::type{},
+                                                Config::i2cDrive(I2CConfig::baudRate),
+                                                false,
+                                                linePull>::type{},
               typename Io::Detail::PinConfigFor<std::decay_t<decltype(I2CConfig::sclPinLocation)>,
                                                 PinConfig::Function::i2cScl,
                                                 instance,
-                                                Config::i2cDrive(I2CConfig::baudRate)>::type{});
+                                                Config::i2cDrive(I2CConfig::baudRate),
+                                                false,
+                                                linePull>::type{});
 
             // TX_EMPTY_CTRL: TX_EMPTY only once the last popped command has actually been
             // shifted out, not as soon as the FIFO drains. The queued driver completes a
@@ -194,7 +214,8 @@ namespace Kvasir { namespace I2C {
                        Config::template getSpeedModeRegister<I2CConfig::baudRate>()),
                      typename Config::template GetBaudConfig<I2CConfig::clockSpeed,
                                                              I2CConfig::baudRate>::config{},
-                     noInterrupts);
+                     noInterrupts,
+                     I2CConfig::userConfigOverride);
 
             static constexpr auto initStepInterruptConfig
               = list(Nvic::makeSetPriority<I2CConfig::isrPriority>(InterruptIndexs{}),

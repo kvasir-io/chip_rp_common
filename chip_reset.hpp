@@ -23,7 +23,7 @@ namespace Kvasir { namespace PM {
     // All reset bits, not just the summary of `resetCause()`. CHIP_RESET names the last CHIP-LEVEL reset and is
     // read-only (ResetCauseRules.hpp): after a reset of the cores alone its bits are an earlier boot's, which
     // `chip_reset_earlier` says (bit 0, unused by CHIP_RESET); on the RP2040 `cores_only` (bit 1, unused too) says
-    // that the reset was of the cores alone (the mark's CoresOnly, ResetCauseRules.hpp).
+    // that the reset was of the cores alone (the mark's coresOnly, ResetCauseRules.hpp).
     // Values are the RP2350 CHIP_RESET bit positions (POWMAN, datasheet Table 521); wd_timer/wd_force
     // come from WATCHDOG::REASON (Table 1361) and use bits 2 and 3, which CHIP_RESET leaves unused; RP2350
     // `reason_carried` (bit 4, unused too) says they are REASON as a boot vector routine found it before its own
@@ -160,7 +160,7 @@ namespace Kvasir { namespace PM {
     }
 
 #ifndef KVASIR_CHIP_RP2350
-    // RP2040: the reset that started this boot was of the cores alone (the mark's CoresOnly).
+    // RP2040: the reset that started this boot was of the cores alone (the mark's coresOnly).
     inline bool coresOnlyReset() {
         using WD = Kvasir::Peripheral::WATCHDOG::Registers<>;
         return ChipResetMark::isCoresOnly(get<0>(apply(read(WD::SCRATCH1::FULLREGISTER))));
@@ -304,7 +304,7 @@ namespace Kvasir { namespace PM {
                               .carriedTimer     = Detail::carriedReason.timer != 0U});
 #else
         // a reset of core 0 alone leaves REASON and CHIP_RESET as they were: the guard's SCRATCH3 word and the mark's
-        // CoresOnly say so (ResetCauseRules.hpp)
+        // coresOnly say so (ResetCauseRules.hpp)
         auto const r = Detail::readResetRegisters();
         return Detail::classify(Detail::Rp2040Reset{.coreResetCarried = PM::isCoreResetCarried(),
                                                     .coresOnly        = coresOnlyReset(),

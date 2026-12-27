@@ -121,7 +121,7 @@ namespace Kvasir { namespace PWM { namespace Detail {
           DivTopRefusal::none};
     }
 
-    // The search's value alone: what the compile-time sites (InitialDiv16, InitialTop,
+    // The search's value alone: what the compile-time sites (initialDiv16, initialTop,
     // the static_asserts) use.
     template<std::uint32_t ClockSpeed>
     static constexpr std::optional<std::pair<std::uint16_t,

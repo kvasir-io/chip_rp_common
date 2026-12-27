@@ -4,5 +4,5 @@
 
 static_assert(Kvasir::Detail::WatchdogTiming<12'000'000,
                                              9'000'000,
-                                             true>::Ticks
+                                             true>::ticks
               > 0);

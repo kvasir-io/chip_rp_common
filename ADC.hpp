@@ -279,8 +279,8 @@ namespace Kvasir { namespace ADC {
         /// of 1 is not proof: a conversion the pacer started in the very cycles START_MANY was
         /// cleared may not have dropped READY yet. It would complete after the FIFO was
         /// drained and AINSEL reset - an extra first sample, and AINSEL one past the first
-        /// channel. So READY must read 1 for ReadyStableReads reads in a row, one conversion's
-        /// worth. Bounded by ReadyPollLimit; false when it never settled.
+        /// channel. So READY must read 1 for readyStableReads reads in a row, one conversion's
+        /// worth. Bounded by readyPollLimit; false when it never settled.
         static bool waitConversionsDone() {
             int stable = 0;
             for(int i = 0; i < readyPollLimit; ++i) {
@@ -298,7 +298,7 @@ namespace Kvasir { namespace ADC {
         }
 
         /// Start a single conversion of `channel` and poll CS.READY for it, at most
-        /// ReadyPollLimit times. False means the poll was exhausted: RESULT is stale.
+        /// readyPollLimit times. False means the poll was exhausted: RESULT is stale.
         [[nodiscard]] static bool startOnceAndWait(std::uint8_t channel) {
             apply(write(Regs::CS::ainsel, static_cast<std::uint32_t>(channel)));
             apply(set(Regs::CS::start_once));
@@ -325,7 +325,7 @@ namespace Kvasir { namespace ADC {
         /// readOnce() of a channel the config enables (a pin in `pins`, or the sensor with
         /// `enableTempSensor`): any other channel is a build error.
         ///     Adc::readOnce<Kvasir::ADC::channelOf(HW::Pin::a0{})>()
-        ///     Adc::readOnce<Kvasir::ADC::TempSensorChannel>()
+        ///     Adc::readOnce<Kvasir::ADC::tempSensorChannel>()
         template<std::uint8_t Channel>
         static std::uint16_t readOnce() {
             static_assert((channelMask_ & (1U << Channel)) != 0,
@@ -354,8 +354,9 @@ namespace Kvasir { namespace ADC {
     /// against the hardware at the end of every buffer, right after the DMA was re-armed:
     /// AINSEL must name the channel the count says comes next (checkAlignment()). A buffer that fails - or that saw a FIFO overrun or underrun - is
     /// never handed to the callback: the stream is halted, realigned on the first channel and
-    /// re-armed, and the event counted (overruns(), misalignments()). The callback only ever
-    /// sees buffers whose attribution the hardware confirmed.
+    /// re-armed, and the event counted (overruns(), misalignments()). So is a buffer the DMA cut
+    /// short with a bus error (busErrors()). The callback only ever sees buffers whose attribution
+    /// the hardware confirmed.
     template<typename ADCConfig_,
              typename Dma,
              typename Dma::Channel  DmaChannel,
@@ -385,6 +386,12 @@ namespace Kvasir { namespace ADC {
         using base::channelAt;
         using typename base::Alignment;
 
+        /// Buffers dropped since boot because a bus error halted this ADC's DMA channel
+        /// (DmaBase::busError).
+        [[nodiscard]] static std::uint32_t busErrors() {
+            return busErrors_.load(std::memory_order_relaxed);
+        }
+
         template<typename F>
         static void start(F&& callback) {
             assert(!running_.load(std::memory_order_relaxed));
@@ -406,6 +413,9 @@ namespace Kvasir { namespace ADC {
         }
 
     private:
+        // written by the DMA's interrupt only, as the counters of ADCBase
+        inline static std::atomic<std::uint32_t> busErrors_{0};
+
         static void arm() {
             activeIsA_ = true;
             slot_      = 0;
@@ -509,6 +519,15 @@ namespace Kvasir { namespace ADC {
 
         static void dmaComplete() {
             if(!running_.load(std::memory_order_relaxed)) { return; }
+
+            // A bus error raises the same interrupt: the buffer is dropped and the stream realigned; halt() clears the
+            // channel.
+            if(Dma::template busError<DmaChannel>()) {
+                busErrors_.store(busErrors_.load(std::memory_order_relaxed) + 1U,
+                                 std::memory_order_relaxed);
+                restart();
+                return;
+            }
 
             auto const completed = activeIsA_ ? std::span{bufferA_} : std::span{bufferB_};
             activeIsA_           = !activeIsA_;

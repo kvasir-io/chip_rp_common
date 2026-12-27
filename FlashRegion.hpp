@@ -7,13 +7,14 @@
 //   are 0xFF, which programs nothing. A page is so programmed once per record that touches it.
 //   How often that is allowed between erases neither chip states: PY25Q128HA V2.2 10.30 defers
 //   to an application note that is not on disk, W25Q128JV 8.2.13 only allows partial pages.
-// - read: from XIP, through the untranslated, uncached window (XipUntranslatedBase): a region is
+// - read: from XIP, through the untranslated, uncached window (xipUntranslatedBase): a region is
 //   addressed in flash bytes, like erase and program, so it must not move with the address
 //   translation the boot ROM sets up for an image launched from a partition - through 0x10000000
 //   such an image sees its own partition only, and a region in a data partition is a bus fault.
 //
 // Both mask interrupts and stop XIP for the whole operation (an erase takes tens of ms): nothing
-// may run from flash meanwhile, on the other core neither. Both refuse while XIP reads are not right
+// may run from flash meanwhile, on the other core neither. A DMA channel that reads from it is paused as long, and what
+// it feeds runs dry (DmaFlashPause.hpp, which also says what it cannot see). Both refuse while XIP reads are not right
 // at the clock clk_sys runs at (XipTiming.hpp: a clock tree that is not the one the timing was made for).
 #include "FlashOps.hpp"
 #include "Rom.hpp"

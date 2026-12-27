@@ -11,6 +11,8 @@
 // register survives unless its own bit is in the mask. So atomic() is refused for a one-to-* field
 // (Register::atomic, AtomicFactories.hpp) but fine beside one. Behind the bus interposer (I2C, UART, SPI, SSI) an alias write is a
 // read-modify-write: a register with a read side effect never gets one (Register::Semantics::readSideEffect).
+// Not so the RP2350's DMA CHx_CTRL: an alias write of any bit clears the flags of a bus error there (measured; a 1 in
+// AHB_ERROR clears READ_ERROR and WRITE_ERROR).
 //
 // The access is the Register::ExecuteSeam hook (Kvasir_SDK Register/Exec.hpp) for Kvasir::Tag::User. chip_rp2040 and
 // chip_rp2350 name this header in KVASIR_CHIP_REGISTER_SEAM (cmake/chip.cmake), and Exec.hpp includes it at its end:

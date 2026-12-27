@@ -22,7 +22,7 @@
 // battery domain: this is the RP2040 counterpart of the RP2350's POWMAN always-on timer for
 // the examples, not a replacement for an external RTC.
 //
-//   using Rtc   = Kvasir::Rtc::Rtc<HW::CrystalSpeed>;
+//   using Rtc   = Kvasir::Rtc::Rtc<HW::crystalSpeed>;
 //   using Alarm = Kvasir::Rtc::Alarm<Rtc, &onAlarm>;
 //   Startup<..., Rtc, Alarm>;
 //   if(!Rtc::set(Kvasir::Rtc::DateTime::fromUnixSeconds(BuildEpoch))) { /* clk_rtc stopped: try later */ }

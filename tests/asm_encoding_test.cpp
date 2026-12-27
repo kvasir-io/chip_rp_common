@@ -6,6 +6,7 @@
 #include "pio/ClockOutProgram.hpp"
 #include "pio/I2sOutProgram.hpp"
 #include "pio/PioQspiProgram.hpp"
+#include "pio/SwdProgram.hpp"
 #include "pio/Ws2812Program.hpp"
 
 #include <cstdio>
@@ -626,6 +627,63 @@ static_assert(Ws2812Program<3,
                                4,
                                5>::cyclesPerBit
                    == 12);
+
+// The Serial Wire Debug host's two programs (pio/SwdProgram.hpp), worked out by hand from the encodings of the RP2350
+// datasheet 11.4 (one side-set bit in bit 12 and four delay bits for the driver, five delay bits for the sampler), so a
+// builder slip fails here instead of on a wire; tests/swd_program_test.cpp runs them.
+using SwdDriver  = Kvasir::Swd::Detail::SwdDriverProgram<2, 1>;
+using SwdSampler = Kvasir::Swd::Detail::SwdSamplerProgram<3>;
+static_assert(SwdDriver::instructions
+                == std::array<W,
+                              19>{0xF081,   // top:        set pindirs, 1     side 1
+                                  0x90A0,   //             pull block         side 1
+                                  0x70A5,   //             out pc, 5          side 1
+                                  0xD024,   // request:    irq wait 4         side 1
+                                  0xF027,   //             set x, 7           side 1
+                                  0x6101,   // requestBit: out pins, 1        side 0 [1]
+                                  0x1045,   //             jmp x-- requestBit side 1
+                                  0xE180,   //             set pindirs, 0     side 0 [1]
+                                  0x7026,   //             out x, 6           side 1
+                                  0xA142,   // released:   nop                side 0 [1]
+                                  0x1049,   //             jmp x-- released   side 1
+                                  0x70A5,   //             out pc, 5          side 1
+                                  0x70C1,   // drive:      out isr, 1         side 1
+                                  0x90A0,   //             pull block         side 1
+                                  0xF081,   //             set pindirs, 1     side 1
+                                  0x6101,   // driveBit:   out pins, 1        side 0 [1]
+                                  0x10EF,   //             jmp !osre driveBit side 1
+                                  0xA106,   //             mov pins, isr      side 0 [1]
+                                  0xB042}   //             nop                side 1
+              && SwdDriver::wrapTarget == 0 && SwdDriver::wrap == 18 && SwdDriver::sidesetCount == 1
+              && SwdDriver::offset("request") == 3 && SwdDriver::offset("drive") == 12
+              && SwdDriver::outRight && !SwdDriver::outAutoP);
+static_assert(SwdSampler::instructions
+                == std::array<W,
+                              5>{0x20C4,   // top:    wait 1 irq 4
+                                 0xA022,   //         mov x, y
+                                 0x4101,   // sample: in pins, 1  [1]
+                                 0x0042,   //         jmp x-- sample
+                                 0x8020}   //         push block
+              && SwdSampler::wrapTarget == 0 && SwdSampler::wrap == 4
+              && SwdSampler::sidesetCount == 0 && SwdSampler::inRight && SwdSampler::inAutoP
+              && SwdSampler::inThreshold == 32);
+// a read of DPIDR for a driver loaded at 5: -> request, the request 0xA5, 37 periods released, -> top
+static_assert(Kvasir::Swd::Detail::Records<SwdDriver>{5}.read(0xA5)
+              == ((5U + 3U) | (0xA5U << 5U) | (36U << 13U) | (5U << 19U)));
+static_assert(Kvasir::Swd::Detail::Records<SwdDriver>{5}.write(0x81,
+                                                               0x1E)
+                == std::array<std::uint32_t,
+                              2>{(5U + 3U) | (0x81U << 5U) | (3U << 13U) | ((5U + 12U) << 19U),
+                                 0x1E}
+              && Kvasir::Swd::Detail::Records<SwdDriver>{5}.write(0x81,
+                                                                  0x10)[0]
+                   == ((5U + 3U) | (0x81U << 5U) | (3U << 13U) | ((5U + 12U) << 19U)
+                       | (1U << 24U)));
+static_assert(Kvasir::Swd::Detail::Records<SwdDriver>{5}.drive(0xFFFF'FFFFU,
+                                                               true)
+              == std::array<std::uint32_t,
+                            2>{(5U + 12U) | (1U << 5U),
+                               0xFFFF'FFFFU});
 }   // namespace
 
 int main() {

@@ -176,7 +176,7 @@ namespace Detail {
 
     // A sniffed transfer's CTRL_TRIG.BUSY: neither datasheet gives a transfer time - it depends on the source (SRAM,
     // the XIP cache, the flash behind it) and on the channels that share the bus. A choice: 10 ms for at most
-    // MaxTransfersPerStart transfers, about 170 times the slowest measured (4096 byte transfers from flash, ~1.8
+    // maxTransfersPerStart transfers, about 170 times the slowest measured (4096 byte transfers from flash, ~1.8
     // clk_sys a byte on both chips: ~60 us at 125 MHz). The bound is polls at the chip's ceiling clock with the
     // poll margin (kvasir/Register/Wait.hpp): 1.33 M polls on the RP2350 (266 MHz), 1.0 M on the RP2040 (200 MHz), so
     // a wait that fails stalls its caller longer than 10 ms at a lower clock - ~55 ms measured at 150 MHz on the
@@ -193,12 +193,8 @@ namespace Detail {
     /// Waits on the channel's BUSY bit, not on its completion interrupt, so it works with interrupts masked, inside
     /// an ISR, and with a DmaBase without callback slots; the completion flag it leaves is cleared by that DmaBase's
     /// ISR. `from` is aligned to the size (RP2040 datasheet 2.5.1.1 md l.5450, RP2350 12.6.2.1 md l.58701). A
-    /// transfer whose BUSY stays up past SniffBusyBound is aborted (DmaBase::abort); one that hit a bus error halted
-    /// with BUSY low - "poll for a low BUSY status" first, then "clear the error flags by writing 1 to each flag"
-    /// (RP2350 12.6.7.2 md l.59147-59153; the RP2040 datasheet says only that the channel halts, Table 125 md l.6377,
-    /// so a BUSY that stays up there is the timeout's case, and its flags are cleared after the abort). EN goes to 0 in
-    /// the same write, so it starts nothing (a trigger write with EN 0 does not start the channel: RP2040 2.5.2.1 md
-    /// l.5539-5547, RP2350 12.6.3 md l.58812-58814); the next start writes the whole CTRL again.
+    /// transfer whose BUSY stays up past SniffBusyBound, and one halted by a bus error, is aborted: DmaBase::abort
+    /// clears the error's flags, so they are asked for before it. The next start writes the whole CTRL again.
     template<typename DMA,
              typename DMA::Channel      Channel,
              typename DMA::TransferSize Size>
@@ -219,9 +215,9 @@ namespace Detail {
             bool const done = static_cast<bool>(
               Kvasir::Register::waitUntil<SniffBusyBound, Kvasir::Register::OnTimeout::Report>(
                 Kvasir::Register::isClear(Ctrl::busy)));
-            if(!done) { static_cast<void>(DMA::template abort<Channel>()); }
-            if(get<0>(apply(read(Ctrl::ahb_error))) != 0) {
-                apply(clear(Ctrl::en), reset(Ctrl::read_error, Ctrl::write_error));
+            bool const busError = DMA::template busError<Channel>();
+            if(!done || busError) { static_cast<void>(DMA::template abort<Channel>()); }
+            if(busError) {
                 failureCounts.busErrors = failureCounts.busErrors + 1;
                 return Failure::busError;
             }

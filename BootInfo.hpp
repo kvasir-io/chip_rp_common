@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <span>
 #ifdef KVASIR_CHIP_RP2350
+    #include "BootLock.hpp"      // BootLockGuard, lockRequired
     #include "chip/Blocks.hpp"   // the chip's block table (Rp::Block)
     #include "peripherals/BOOTRAM.hpp"
     #include "peripherals/SHA256.hpp"
@@ -47,38 +48,9 @@ namespace Bootrom {
         constexpr std::uint32_t ecc     = 0x00020000;
     }   // namespace OtpCmd
 
-    /// The boot locks (RP2350 datasheet 5.4.4; BOOTRAM BOOTLOCK0..7, 4.3 Table 448). With lock checking on (lock 7
-    /// claimed), a boot ROM function that uses one of these resources returns BOOTROM_ERROR_LOCK_REQUIRED (-19) unless
-    /// its lock is claimed too (pico-bootrom inline_s_lock_check: SHA-256 for get_partition_table_info,
-    /// load_partition_table and the other partition scans, OTP for otp_access, FLASH_OP for the checked flash_op).
-    /// Kvasir never turns checking on, but a boot stage before it may have and left it so - a pico-sdk bootloader
-    /// (picotool's decryption stage) does, and the image it chains into runs with it.
-    enum class BootLock : std::uint8_t {
-        sha256  = 0,
-        flashOp = 1,
-        otp     = 2,
-        enable  = 7,   ///< claimed = the boot ROM checks the other locks
-    };
-
 }   // namespace Bootrom
 
 namespace Detail {
-    using BootRam = Kvasir::Peripheral::BOOTRAM::Registers<>;
-
-    template<Bootrom::BootLock Lock>
-    constexpr auto bootLockField() {
-        if constexpr(Lock == Bootrom::BootLock::sha256) {
-            return BootRam::BOOTLOCK0::bootlock0;
-        } else if constexpr(Lock == Bootrom::BootLock::flashOp) {
-            return BootRam::BOOTLOCK1::bootlock1;
-        } else if constexpr(Lock == Bootrom::BootLock::otp) {
-            return BootRam::BOOTLOCK2::bootlock2;
-        } else {
-            static_assert(Lock == Bootrom::BootLock::enable);
-            return BootRam::BOOTLOCK7::bootlock7;
-        }
-    }
-
     // The boot ROM hashes on the SHA-256 block (pico-bootrom's sweet-b, its RP2350 path writes sha256_hw) - the
     // partition table's words at every get_partition_table_info, which compares them with the hash it took at
     // boot. Kvasir's first init step holds every block nothing claims in reset, and a block held in reset reads
@@ -92,6 +64,13 @@ namespace Detail {
             Rp::Block<Sha>::waitResetDone();
         }
     }
+
+    /// Whether the SHA-256 block is in use in this image (sha256Driven): by a hash of its own, or by the other core in a
+    /// boot ROM function that hashes. The boot ROM would run over its state, lock checking on or off.
+    [[nodiscard]] inline bool
+    imageHashRuns(Bootrom::BootLockGuard<Bootrom::BootLock::sha256> const& lock) {
+        return !lock.held() && sha256Driven;
+    }
 }   // namespace Detail
 
 namespace Bootrom {
@@ -102,41 +81,17 @@ namespace Bootrom {
         return (stat & (1U << static_cast<unsigned>(BootLock::enable))) == 0U;
     }
 
-    /// Claims a boot lock for its lifetime, if it can (`held()`): a BOOTLOCKn read claims and answers non-zero, a
-    /// write releases (4.3 Table 448). One try, no waiting - a lock someone else holds is reported, the ROM call then
-    /// answers LOCK_REQUIRED if checking is on, and is not released here. With checking off it costs a read and a
-    /// write. Not reentrant: a nested guard of the same lock gets held() == false and leaves the release to the outer.
-    template<BootLock Lock>
-    class BootLockGuard {
-    public:
-        BootLockGuard() : held_{get<0>(apply(read(Detail::bootLockField<Lock>()))) != 0U} {}
-
-        ~BootLockGuard() {
-            if(held_) {
-                apply(write(Detail::bootLockField<Lock>(), Kvasir::Register::value<0U>()));
-            }
-        }
-
-        BootLockGuard(BootLockGuard const&)            = delete;
-        BootLockGuard& operator=(BootLockGuard const&) = delete;
-        BootLockGuard(BootLockGuard&&)                 = delete;
-        BootLockGuard& operator=(BootLockGuard&&)      = delete;
-
-        [[nodiscard]] bool held() const { return held_; }
-
-    private:
-        bool held_;
-    };
-
     /// get_partition_table_info (RP2350 datasheet 5.4.8.16): fills `out_buffer` with the
     /// echoed flags word and what PtInfoFlags asks for; returns the word count or a
     /// negative bootrom error (BOOTROM_ERROR_PRECONDITION_NOT_MET, -14, when the table is not
     /// loaded: a RAM or watchdog boot - loadPartitionTable() first). Under the SHA-256 boot lock,
-    /// with the SHA-256 block out of reset (Detail::sha256OutOfReset).
+    /// with the SHA-256 block out of reset (Detail::sha256OutOfReset); lockRequired, the boot ROM
+    /// not called, while this image hashes on the block (Sha256.hpp) or its other core is in here.
     [[nodiscard]] inline int getPartitionTableInfo(std::uint32_t* outBuffer,
                                                    std::uint32_t  outBufferWordSize,
                                                    std::uint32_t  partitionAndFlags) {
         BootLockGuard<BootLock::sha256> const lock{};
+        if(Detail::imageHashRuns(lock)) { return lockRequired; }
         Detail::sha256OutOfReset();
         return RomFunctions::getPartitionTableInfo(outBuffer, outBufferWordSize, partitionAndFlags);
     }
@@ -176,11 +131,13 @@ namespace Bootrom {
     /// again after it changed in flash (without it, a loaded table is kept and the call returns 0 at once). 0 or a
     /// negative boot ROM error. The scan reads flash in serial 03h at clk_sys / 6 (25 MHz at 150 MHz, inside 03h's
     /// rating up to 300 MHz), with XIP off around it (Detail::loadPartitionTableImpl): interrupts masked and core 1 off
-    /// flash, as for flashErase(). Under the SHA-256 boot lock.
+    /// flash, as for flashErase(). Under the SHA-256 boot lock; lockRequired, the boot ROM not called, while this image
+    /// hashes on the block (Sha256.hpp) or its other core is in a boot ROM function that does.
     [[nodiscard]] inline int loadPartitionTable(std::span<std::uint32_t,
                                                           partitionWorkareaBytes / 4> workarea,
                                                 bool forceReload = false) {
         BootLockGuard<BootLock::sha256> const lock{};
+        if(Detail::imageHashRuns(lock)) { return lockRequired; }
         Detail::sha256OutOfReset();
         auto const load = RomFunctions::
           getRomFunctionPointer<'L', 'P', int (*)(std::uint8_t*, std::uint32_t, bool)>();
@@ -384,17 +341,15 @@ namespace Bootrom {
         BootLockGuard<BootLock::otp> const lock{};
         auto const                         buy
           = RomFunctions::getRomFunctionPointer<'E', 'B', int (*)(std::uint8_t*, std::uint32_t)>();
+        Kvasir::Flash::XipDisabler xipDisabler{};   // before beginOp(), as in flashErase()
         bool const watchdogOn = get<0>(apply(read(WatchdogRegs::CTRL::enable))) != 0;
         auto const startUs
           = Kvasir::Flash::Detail::beginOp(Kvasir::Flash::OpInFlight::Kind::buy, 0, 0);
-        int result = 0;
-        {
-            Kvasir::Flash::XipDisabler xipDisabler{};
-            result = Detail::explicitBuyImpl(xipDisabler,
-                                             buy,
-                                             reinterpret_cast<std::uint8_t*>(scratch.data()),
-                                             static_cast<std::uint32_t>(scratch.size_bytes()));
-        }
+        int const result
+          = Detail::explicitBuyImpl(xipDisabler,
+                                    buy,
+                                    reinterpret_cast<std::uint8_t*>(scratch.data()),
+                                    static_cast<std::uint32_t>(scratch.size_bytes()));
         if(watchdogOn) { apply(set(WatchdogRegs::CTRL::enable)); }
         Kvasir::Flash::Detail::endOp(startUs);
         return result;

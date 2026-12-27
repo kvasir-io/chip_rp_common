@@ -7,9 +7,11 @@
 // SRAM, and the next boot reads which it was (Flash::opInFlightAtBoot(); the boot report's chip notes name it,
 // clock_config.hpp Port::StartNotes) - for an image the boot ROM loads itself. An encrypted image's decryption stage
 // (picotool) loads over all of SRAM at every boot, .noInit included: there the record never reaches the next boot.
-// Each operation's time is measured too (Flash::opTimes(): the last, the longest since boot and where), which needs no
-// reset to survive. Two TIMER reads and a few stores each, outside the RAM functions. Bootrom::explicitBuy
-// (BootInfo.hpp), the boot ROM's own erase and program of the TBYB sector, is recorded the same way.
+// The XipDisabler comes before the record: it refuses core 1 with a panic, and that reset is in no operation. Each
+// operation's time is measured too (Flash::opTimes(): the last, the longest since boot and where; the lockout of core 1
+// before it is not in it), which needs no reset to survive. Two TIMER reads and a few stores each, outside the RAM
+// functions. Bootrom::explicitBuy (BootInfo.hpp), the boot ROM's own erase and program of the TBYB sector, is recorded
+// the same way.
 //
 // And each operation arms the watchdog boot vector while it runs (FlashBusyBoot.hpp): a watchdog reset in the middle
 // of an erase would otherwise have the boot ROM read the still busy flash as empty and stay in BOOTSEL.
@@ -149,13 +151,11 @@ namespace Detail {
           'E',
           void (*)(std::uint32_t, std::size_t, std::uint32_t, std::uint8_t)>();
 
+        Flash::XipDisabler xipDisabler{};   // first: refuses core 1, for whom nothing is in flight
         auto const startUs = Flash::Detail::beginOp(Flash::OpInFlight::Kind::erase,
                                                     offset,
                                                     static_cast<std::uint32_t>(blocks * 4096));
-        {
-            Flash::XipDisabler xipDisabler{};
-            flashEraseImpl(xipDisabler, erase, offset, blocks);
-        }
+        flashEraseImpl(xipDisabler, erase, offset, blocks);
         Flash::Detail::endOp(startUs);
     }
 
@@ -182,13 +182,11 @@ namespace Detail {
           'P',
           void (*)(std::uint32_t, std::uint8_t const*, std::size_t)>();
 
-        auto const startUs = Flash::Detail::beginOp(Flash::OpInFlight::Kind::program,
-                                                    offset,
-                                                    static_cast<std::uint32_t>(size));
-        {
-            Flash::XipDisabler xipDisabler{};
-            flashWriteImpl(xipDisabler, write, offset, data, size);
-        }
+        Flash::XipDisabler xipDisabler{};   // first, as in flashErase()
+        auto const         startUs = Flash::Detail::beginOp(Flash::OpInFlight::Kind::program,
+                                                            offset,
+                                                            static_cast<std::uint32_t>(size));
+        flashWriteImpl(xipDisabler, write, offset, data, size);
         Flash::Detail::endOp(startUs);
     }
 }   // namespace Detail

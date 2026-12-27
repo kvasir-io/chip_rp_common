@@ -4,6 +4,7 @@ cmake_minimum_required(VERSION 3.28)
 # the chip package's headers and these shared ones compiled for the target with a firmware's flags, against the
 # generated register headers. Building is the test - the contract rows (conformance.cpp), the dependent register writes
 # (instantiate.cpp) and every public header alone. The chip and core SVDs convert with the write-only guard on the way.
+# On top, host tests of the drivers that need the generated register headers (host/host_tests.cmake): ctest runs them.
 # The two chips differ only where the sources say `#ifdef KVASIR_CHIP_RP2040` / `KVASIR_CHIP_RP2350` (the package's
 # identity defines) and in not_alone.txt's chip column.
 #
@@ -195,3 +196,22 @@ kvasir_conformance_must_fail(
     PORT_FAIL
     CASES
     ${_port_level_cases})
+
+# The debug wire's after-OK driver takes slots beyond the first driver's (pio/PioSwd.hpp): pio_slots_must_fail.cpp with
+# PIO_FAIL=0 compiles in `all` (a program right behind them), case 1 (a program on the first of them) must fail naming
+# the instruction slot.
+kvasir_conformance_must_fail(
+    NAME
+    pio_slots_must_fail
+    PROJECT
+    chip_${CONFORMANCE_CHIP}_conformance
+    SOURCE
+    pio_slots_must_fail.cpp
+    DEFINE
+    PIO_FAIL
+    CASES
+    "1|provided [(]configured, owned[)] by two peripherals: Kvasir::Pio::InstructionTag [0-9]+[.][0-9]+ - Kvasir::Swd::Detail::PioSwdLink<[.][.][.]>::Setup"
+)
+
+# The drivers' host tests on the generated register headers: host/host_tests.cmake
+include(${CMAKE_CURRENT_LIST_DIR}/host/host_tests.cmake)

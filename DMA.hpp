@@ -19,6 +19,7 @@
 #include <bit>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 namespace Kvasir { namespace DMA {
@@ -396,6 +397,8 @@ namespace Kvasir { namespace DMA {
         /// `f` runs on completion; std::nullopt clears the channel's callback. Either side is a register's
         /// address (`Regs::X::Addr::value`) or memory (a pointer, `buffer.data()`): Kvasir::BusAddress takes both,
         /// in every function here.
+        /// `f` runs after a bus error too: the channel halts there and raises the same interrupt. busError<Channel>()
+        /// tells the two apart, and abort() makes the channel usable again.
         template<DMAChannel    Channel,
                  ChannelConfig Cfg,
                  typename F>
@@ -561,11 +564,32 @@ namespace Kvasir { namespace DMA {
             startControlBlocks<Ctrl, Data, DataCfg>(dest, blocks, std::nullopt);
         }
 
-        /// Whether `Channel` is idle (CTRL.BUSY clear): its transfer done or aborted, safe to start again.
+        /// Whether `Channel` is idle and safe to start again: its transfer done or aborted (CTRL.BUSY clear) and no
+        /// bus error pending. A channel halted by a bus error is not ready, however long one waits: busError(), then
+        /// abort().
         template<DMAChannel Channel>
         static bool ready() {
-            using CHRegs = typename Regs::template CH<static_cast<unsigned>(Channel)>;
-            return !apply(read(CHRegs::CTRL_TRIG::busy));
+            using ctrl   = typename Regs::template CH<static_cast<unsigned>(Channel)>::CTRL_TRIG;
+            auto const r = apply(read(ctrl::busy, ctrl::ahb_error));
+            return !r.template get<0>() && !r.template get<1>();
+        }
+
+        /// Whether a bus error halted `Channel` (CTRL.AHB_ERROR: READ_ERROR or WRITE_ERROR), its transfer cut short. A
+        /// fault or a halt gives one, and a flash read with XIP off that DmaFlashPause.hpp cannot see. The channel
+        /// raises its interrupt as for a completion, fires no CHAIN_TO, and the RP2350 "refuses to restart the offending channel until its error status is
+        /// cleared" (RP2350 datasheet 12.6.7.1 md l.59139-59145; RP2040 Table 125 md l.6377-6379: the channel halts and
+        /// raises its interrupt). abort() clears it - and with it TRANS_COUNT and this flag, so a driver that wants to
+        /// know asks before it aborts. READ_ADDR is no measure of what was moved: it may run up to two transfers past
+        /// the one that failed, WRITE_ADDR up to four (RP2350 12.6.7.3).
+        template<DMAChannel Channel>
+        static bool busError() {
+            using ctrl = typename Regs::template CH<static_cast<unsigned>(Channel)>::CTRL_TRIG;
+            return static_cast<bool>(get<0>(apply(read(ctrl::ahb_error))));
+        }
+
+        /// Bus errors abort() found and cleared since boot, on this instance's channels.
+        [[nodiscard]] static std::uint32_t busErrors() {
+            return busErrors_.load(std::memory_order_relaxed);
         }
 
         /// Whether `Channel`'s completion is raised on this instance's line and not handled yet: its bit in INTSn,
@@ -596,22 +620,25 @@ namespace Kvasir { namespace DMA {
             return get<0>(apply(read(CHRegs::READ_ADDR::read_addr)));
         }
 
-        /// One read of `Channel`'s CTRL: EN, BUSY and RING_SIZE. A DMA reset puts RING_SIZE and EN to 0 (RP2040
-        /// datasheet Table 125 md l.6411 / l.6416, RP2350 Table 1259 md l.60127 / l.60134): a ring channel's RING_SIZE
-        /// then reads 0, which tells a channel that was reset from one that was only paused (EN cleared) or aborted.
+        /// One read of `Channel`'s CTRL: EN, BUSY, AHB_ERROR (busError()) and RING_SIZE. A DMA reset puts RING_SIZE and
+        /// EN to 0 (RP2040 datasheet Table 125 md l.6411 / l.6416, RP2350 Table 1259 md l.60127 / l.60134): a ring
+        /// channel's RING_SIZE then reads 0, which tells a channel that was reset from one that was only paused (EN
+        /// cleared) or aborted.
         struct ChannelState {
             bool     enabled;
             bool     busy;
+            bool     busError;
             unsigned ringBits;
         };
 
         template<DMAChannel Channel>
         static ChannelState channelState() {
             using ctrl   = typename Regs::template CH<static_cast<unsigned>(Channel)>::CTRL_TRIG;
-            auto const r = apply(read(ctrl::en, ctrl::busy, ctrl::ring_size));
+            auto const r = apply(read(ctrl::en, ctrl::busy, ctrl::ahb_error, ctrl::ring_size));
             return {static_cast<bool>(r.template get<0>()),
                     static_cast<bool>(r.template get<1>()),
-                    static_cast<unsigned>(r.template get<2>())};
+                    static_cast<bool>(r.template get<2>()),
+                    static_cast<unsigned>(r.template get<3>())};
         }
 
         /// Whether `Channel`'s callback slot holds a function. abort() empties it; a driver that keeps one callback
@@ -662,7 +689,9 @@ namespace Kvasir { namespace DMA {
         //   abort. So EN is cleared and CHAIN_TO pointed at the channel itself ("prevents
         //   chaining", 12.6.3.2, md l.58826) before the abort, and CHAN_ABORT is polled until
         //   clear.
-        // start() and configure() rewrite the whole CTRL, so nothing has to be put back.
+        // start() and configure() rewrite the whole CTRL, so EN and CHAIN_TO need not be put back. They write 0 to a
+        // bus error's flags, which are write-1-to-clear: those are cleared here, once BUSY is low (RP2350 12.6.7.2 md
+        // l.59147-59157), and counted (busErrors()).
         //
         // Returns false if a channel never came to rest, i.e. restarting it is still not safe.
         template<DMAChannel... Cs>
@@ -682,17 +711,23 @@ namespace Kvasir { namespace DMA {
                     return e;
                 });
             }
+            // The field write leaves the error flags as they are: the SVD has all three as write 1 to clear, AHB_ERROR too
+            // (RO in Table 1259, but a 1 there clears the other two), so they go back as 0.
             (pauseUnchained<Cs>(), ...);
+            std::uint32_t failed = busErrorBits<Cs...>();
             apply(write(Regs::CHAN_ABORT::chan_abort, bits));
             bool drained = false;
             for(int i = 0; i < abortPollLimit; ++i) {
                 if((get<0>(apply(read(Regs::CHAN_ABORT::chan_abort))) & bits) == 0
-                   && (ready<Cs>() && ...))
+                   && (!channelState<Cs>().busy && ...))
                 {
                     drained = true;
                     break;
                 }
             }
+            // and one of a transfer that was still on its way
+            failed |= busErrorBits<Cs...>();
+            if(drained && failed != 0) { clearBusErrors<Cs...>(failed); }
             // Drop a completion that raced the abort: left pending it would fire into the
             // callback the next start() installs.
             apply(write(Regs::INTR::intr, bits));
@@ -715,6 +750,33 @@ namespace Kvasir { namespace DMA {
             using ctrl = typename Regs::template CH<static_cast<unsigned>(Channel)>::CTRL_TRIG;
             apply(clear(ctrl::en),
                   write(ctrl::chain_to, Register::value<static_cast<unsigned>(Channel)>()));
+        }
+
+        inline static std::atomic<std::uint32_t> busErrors_{};
+
+        // The bits of those of `Cs` a bus error halted.
+        template<DMAChannel... Cs>
+        static std::uint32_t busErrorBits() {
+            return ((busError<Cs>() ? 1U << static_cast<unsigned>(Cs) : 0U) | ...);
+        }
+
+        // abort()'s last step for channels at rest, if one of them (`failed`) had an error: counted, its flags cleared by
+        // writing 1, both, as either may be set. The write goes to CTRL_TRIG with EN 0 (pauseUnchained), so it starts
+        // nothing. Out of line: it is rare, and abort() is inlined into code that an image may run from RAM.
+        template<DMAChannel... Cs>
+        [[gnu::noinline,
+          gnu::cold]] static void
+        clearBusErrors(std::uint32_t failed) {
+            auto const clearOne = [failed]<DMAChannel C>(std::integral_constant<DMAChannel, C>) {
+                using ctrl = typename Regs::template CH<static_cast<unsigned>(C)>::CTRL_TRIG;
+                if((failed & (1U << static_cast<unsigned>(C))) == 0) { return; }
+                apply(clear(ctrl::en), reset(ctrl::read_error, ctrl::write_error));
+                Kvasir::criticalSection<InteTag>([] {
+                    busErrors_.store(busErrors_.load(std::memory_order_relaxed) + 1U,
+                                     std::memory_order_relaxed);
+                });
+            };
+            (clearOne(std::integral_constant<DMAChannel, Cs>{}), ...);
         }
 
     public:

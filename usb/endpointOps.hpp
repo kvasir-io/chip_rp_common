@@ -30,7 +30,8 @@ private:
     using Regs       = typename Base::Regs;
 
     // EP0 is always single buffered: a transfer the host abandons leaves the controller's buffer
-    // selection where software cannot put it back.
+    // selection where software does not know it (resetBuffer() puts it back, but EP0's stages
+    // follow each other faster than a restart).
     static constexpr bool doubleBuffered = Base::doubleBuffered && EP != 0;
 
     struct EPState {
@@ -39,6 +40,9 @@ private:
         using BufferType = std::conditional_t<doubleBuffered, bool, std::monostate>;
 
         [[no_unique_address]] BufferType nextBufferB{};   // false=buffer_0, true=buffer_1
+        // The controller's own buffer select is to be put back to buffer 0 with the next arm of buffer 0
+        // (resetBuffer()).
+        [[no_unique_address]] BufferType selectReset{};
 
         constexpr void togglePid() { nextPidData1 = !nextPidData1; }
 
@@ -46,8 +50,18 @@ private:
             if constexpr(doubleBuffered) { nextBufferB = !nextBufferB; }
         }
 
+        // The controller keeps a buffer select of its own, which flips with every buffer it finishes and which
+        // "is internal to the controller and not accessible by the processor"; only the buffer control's
+        // "reset buffer select" bit puts it back to buffer 0 (RP2350 datasheet 12.7.3.7.4, Table 1305 bit 12;
+        // RP2040 4.1.2.7.4). So software's cursor and the controller's start again together: both at buffer 0,
+        // the controller's with the next arm of buffer 0 (writeBufferControl). Counting packets back after an
+        // abort (rewindArmed) left them a buffer apart once a session had moved one of them: a packet armed
+        // into the buffer the controller was not looking at waited for ever, the host's read timed out.
         constexpr void resetBuffer() {
-            if constexpr(doubleBuffered) { nextBufferB = false; }
+            if constexpr(doubleBuffered) {
+                nextBufferB = false;
+                selectReset = true;
+            }
         }
 
         constexpr void resetPid() { nextPidData1 = false; }
@@ -135,6 +149,12 @@ private:
              bool        Last>
     static void writeBufferControl(bool          pid,
                                    std::uint16_t length) {
+        if constexpr(doubleBuffered && Buffer == 0) {
+            if(std::exchange(state.selectReset, false)) {
+                writeBufferControlResettingSelect<Last>(pid, length);
+                return;
+            }
+        }
         using BC = BufferControlReg<Buffer>;
 
         apply(BC::overrideDefaults(write(BC::last, Kvasir::Register::value<std::uint16_t, Last>()),
@@ -151,6 +171,32 @@ private:
                                    write(BC::pid, pid ? 1 : 0),
                                    write(BC::length, length),
                                    set(BC::available)));
+    }
+
+    // Buffer 0 armed through the register of both buffers, the only one with the "reset buffer select" bit (the
+    // halves have no field at bit 12). Buffer 1's half is written zero: the cursor was put back to buffer 0 with
+    // nothing armed (resetBuffer()), so buffer 0 is armed first and buffer 1 is idle. The same two steps as
+    // writeBufferControl.
+    template<bool Last>
+    static void writeBufferControlResettingSelect(bool          pid,
+                                                  std::uint16_t length) {
+        using BC = BothBuffersControlReg;
+
+        apply(BC::overrideDefaults(write(BC::last_0, Last ? 1U : 0U),
+                                   write(BC::full_0, isIn ? 1U : 0U),
+                                   write(BC::pid_0, pid ? 1U : 0U),
+                                   write(BC::length_0, length),
+                                   set(BC::reset)));
+
+        Kvasir::Core::dsb();
+        Kvasir::Core::spinCycles<2U * Base::availableDelayCycles>();
+
+        apply(BC::overrideDefaults(write(BC::last_0, Last ? 1U : 0U),
+                                   write(BC::full_0, isIn ? 1U : 0U),
+                                   write(BC::pid_0, pid ? 1U : 0U),
+                                   write(BC::length_0, length),
+                                   set(BC::reset),
+                                   set(BC::available_0)));
     }
 
     static void clearBufferControl() {
@@ -387,9 +433,15 @@ public:
     // SET / CLR alias (RP2040 datasheet 2.1.2, RP2350 2.1.3), no read-modify-write to race with.
     static void abort() { apply(Kvasir::Register::atomic(set(abortBit))); }
 
+    // The buffers emptied first, then the abort let go: "A NAK will be sent for every access to the endpoint until
+    // this bit is cleared ... EP_ABORT_DONE is set when it is safe to modify the buffer control register" (RP2350
+    // datasheet, USB EP_ABORT). The other order left the packet armed before the abort live for the moment between
+    // the two writes: a host's OUT packet NAKed during the abort went into it on its retry, was ACKed, and was wiped
+    // by the clear behind it - and the controller's buffer select had moved past it, so every packet after it was a
+    // toggle repeat to the controller (a session's first request lost on USB, seen on the board).
     static void abortDone() {
-        apply(Kvasir::Register::atomic(clear(abortBit)));
         clearBufferControl();
+        apply(Kvasir::Register::atomic(clear(abortBit)));
     }
 
     // Drops whatever is armed (EP0, when a SETUP arrives). The buffer selection stays: an
@@ -412,7 +464,12 @@ public:
 
     static void reset() { state.reset(); }
 
-    static void resetDataToggle() { state.resetPid(); }
+    // Only with nothing armed (after a cancel, BulkEndpoints / InterruptEndpoint): the buffer select starts again
+    // with the toggle.
+    static void resetDataToggle() {
+        state.resetPid();
+        state.resetBuffer();
+    }
 
     // Aborted packets were never sent: a cursor that advanced on arming moves back with them.
     static void rewindArmed(std::size_t count) {

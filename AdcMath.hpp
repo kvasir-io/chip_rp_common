@@ -97,7 +97,7 @@ namespace Kvasir { namespace ADC { namespace Detail {
         // Built-in arrays, not std::array: its operator[] is a call in the sanitize images (libc++
         // hardening), the interrupt reads these per sample; -fsanitize=bounds checks these inline.
         std::uint8_t channels[N]{};
-        // channels[k % N] and k % N for k < N + NearReach: near() and slotAfter() are one load,
+        // channels[k % N] and k % N for k < N + nearReach: near() and slotAfter() are one load,
         // no division (the RP2040's M0+ has no divide instruction; `%` by a run-time value that
         // is not a power of two calls the runtime's division)
         std::uint8_t unrolled[N + nearReach]{};
@@ -111,7 +111,7 @@ namespace Kvasir { namespace ADC { namespace Detail {
             return channels[(firstSlot + i) % N];
         }
 
-        /// at() for firstSlot < N and i <= NearReach, by table.
+        /// at() for firstSlot < N and i <= nearReach, by table.
         [[nodiscard,
           gnu::always_inline]] constexpr std::uint8_t
         near(std::size_t firstSlot,
@@ -119,7 +119,7 @@ namespace Kvasir { namespace ADC { namespace Detail {
             return unrolled[firstSlot + i];
         }
 
-        /// The slot `k` places after `firstSlot` (< N), for k <= NearReach, by table.
+        /// The slot `k` places after `firstSlot` (< N), for k <= nearReach, by table.
         [[nodiscard,
           gnu::always_inline]] constexpr std::size_t
         slotAfter(std::size_t firstSlot,

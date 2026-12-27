@@ -8,6 +8,7 @@
 #include "kvasir/Util/attributes.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -38,18 +39,31 @@ using PSM = Kvasir::Peripheral::PSM::Registers<>;
 // Hard-reset core 1 through the power-on state machine. On release the bootrom takes core 1
 // back to its holding pen (on the RP2350 via a check that its RCP salt is still valid,
 // which a proc1 reset does not disturb). The read-back after the set is not paranoia: it
-// fences the APB write so the clear cannot overtake it.
-inline void resetCore1() {
+// fences the APB write so the clear cannot overtake it. Registers only: the boot's first step (Rp::firstInit) runs it
+// before .bss exists.
+[[gnu::always_inline]] inline void pulseCore1Reset() {
     apply(set(PSM::FRCE_OFF::proc1));
     Kvasir::Register::waitUntil<Kvasir::Chip::ReadBackBound>(
       Kvasir::Register::isSet(PSM::FRCE_OFF::proc1));
     apply(clear(PSM::FRCE_OFF::proc1));
 }
 
+// How often core 0 reset core 1 since boot. What core 1 took before the last time is nobody's any more: a driver whose
+// lock both cores take keeps the count with it, and so knows a dead owner (Trng.hpp).
+inline std::atomic<std::uint32_t> core1Resets{};
+
+// The reset at run time, counted. After the pulse: until core 0 launches it again core 1 sleeps in the boot ROM.
+inline void resetCore1() {
+    pulseCore1Reset();
+    // a load and a store: only core 0 resets core 1, and the M0+ has no atomic add
+    core1Resets.store(core1Resets.load(std::memory_order_relaxed) + 1U, std::memory_order_relaxed);
+}
+
 // The handshake. `entry` gets its Thumb bit; `sp` is the initial stack pointer; `vtor` the
-// vector table core 1 will run with. Bounded by `budget` polls in total so a core 1 that is
-// not listening (already running old code after a core-0-only debugger restart, or a
-// module with a bootrom that behaves differently) returns false instead of hanging core 0.
+// vector table core 1 will run with. Bounded by `budget` polls in total - a full FIFO, no echo
+// and a wrong echo each cost one - so a core 1 that is not listening (already running old code
+// after a core-0-only debugger restart, its inbox full or its own words in ours, or a module
+// with a bootrom that behaves differently) returns false instead of hanging core 0.
 //
 // Masks this core's FIFO interrupt for the duration so an application handler does not eat
 // the echoes, and clears the pending bit afterwards: the echo traffic leaves the level
@@ -64,31 +78,42 @@ template<typename I = Kvasir::Interrupt>
 
     std::array<std::uint32_t, 6> const sequence{0, 0, 1, vtor, sp, entry | 1U};
 
-    std::size_t step = 0;
-    while(step < sequence.size()) {
-        auto const cmd = sequence[step];
-        if(cmd == 0) {
-            // Core 1 may be blocked in wfe() waiting for FIFO space; a 0 is what resets its
-            // side of the protocol, and it must see the FIFO empty when it does.
-            Sio::Fifo::drain();
-            Core::sev();
+    // one poll of the budget; never below zero, where it would wrap to four billion more
+    auto const spend = [&budget] {
+        if(budget == 0) { return false; }
+        --budget;
+        return true;
+    };
+    auto const handshake = [&] {
+        std::size_t step = 0;
+        while(step < sequence.size()) {
+            auto const cmd = sequence[step];
+            if(cmd == 0) {
+                // Core 1 may be blocked in wfe() waiting for FIFO space; a 0 is what resets its
+                // side of the protocol, and it must see the FIFO empty when it does.
+                Sio::Fifo::drain();
+                Core::sev();
+            }
+            while(!Sio::Fifo::tryWrite(cmd)) {
+                if(!spend()) { return false; }
+            }
+            std::optional<std::uint32_t> response;
+            while(!(response = Sio::Fifo::tryRead())) {
+                if(!spend()) { return false; }
+            }
+            if(*response == cmd) {
+                ++step;
+            } else {
+                if(!spend()) { return false; }
+                step = 0;
+            }
         }
-        while(!Sio::Fifo::tryWrite(cmd)) {
-            if(budget-- == 0) { break; }
-        }
-        std::optional<std::uint32_t> response;
-        while(!(response = Sio::Fifo::tryRead())) {
-            if(budget-- == 0) { break; }
-        }
-        if(!response) {
-            apply(Nvic::makeClearPending(FifoIrq{}));
-            return false;
-        }
-        step = (*response == cmd) ? step + 1 : 0;
-    }
+        return true;
+    };
 
+    bool const launched = handshake();
     apply(Nvic::makeClearPending(FifoIrq{}));
-    return true;
+    return launched;
 }
 
 // Core 1 stopping core 0 on a fatal path (Port::StopOtherCore, StopOtherCore.hpp). The PSM cannot do it: FRCE_OFF.PROC0
@@ -139,7 +164,7 @@ struct Core0Park {
             Kvasir::Nvic::DefaultIsrs::onIsr();
         }
         parked = true;
-        while(true) { asm volatile("wfe" ::: "memory"); }
+        while(true) { Core::wfe(); }
     }
 
     // Core 1: force the line, then wait (bounded) for core 0 to be in onNmi(). True once it is.
@@ -166,10 +191,11 @@ struct Core0Park {
 // and pre-empts every other exception), which a FIFO interrupt would wait for.
 //
 // Armed by core 1 itself at its entry (SecondaryCoreInit), disarmed by core 0 before every launch and reset of core 1
-// (SecondaryCoreInitBase), so a core 1 in the boot ROM never gets the NMI. Core 0 only: a flash operation on core 1
-// leaves core 0 running (core 0's NMI is Core0Park's). A core 1 that does not answer within ackPolls (halted by a
-// debugger, in lockup, not yet running Kvasir code) fetches nothing either: core 0 goes on and counts it
-// (`unanswered`); the line stays forced, and core 1 takes the NMI when it runs again and returns at once.
+// (SecondaryCoreInitBase), so a core 1 in the boot ROM never gets the NMI. Core 0 only: nothing would hold core 0 out
+// of the flash for a flash operation on core 1 (core 0's NMI is Core0Park's), so Flash::XipDisabler refuses one there
+// with a panic in the flash function: core 1 hands its flash work to core 0. A core 1 that does not answer within
+// ackPolls (halted by a debugger, in lockup, not yet running Kvasir code) fetches nothing either: core 0 goes on and
+// counts it (`unanswered`); the line stays forced, and core 1 takes the NMI when it runs again and returns at once.
 struct Core1Lockout {
     using IoQspi                           = Kvasir::Peripheral::IO_QSPI::Registers<>;
     static constexpr std::uint32_t nmiMask = Core0Park::nmiMask;   // the same line, core 1's copy
@@ -218,9 +244,9 @@ struct Core1Lockout {
             Kvasir::Nvic::DefaultIsrs::onIsr();
         }
         apply(clear(IoQspi::PROC1_INTF::gpio_qspi_sclk_level_low));
-        asm volatile("dsb" ::: "memory");   // the clear and every access before it done
+        Core::dsb();   // the clear and every access before it done
         parked = true;
-        while(hold) { asm volatile("wfe" ::: "memory"); }
+        while(hold) { Core::wfe(); }
         parked = false;
     }
 
@@ -252,7 +278,7 @@ struct Core1Lockout {
         if(outer != 0U) { return true; }
         parked = false;
         hold   = true;
-        asm volatile("dmb" ::: "memory");
+        Core::dmb();
         apply(set(IoQspi::PROC1_INTF::gpio_qspi_sclk_level_low));
         for(std::uint32_t i = 0; i != ackPolls; ++i) {
             if(parked) {
@@ -268,9 +294,10 @@ struct Core1Lockout {
         auto const inner = depth - 1U;
         depth            = inner;
         if(inner != 0U) { return; }
-        asm volatile("dsb" ::: "memory");   // every flash access of the scope done (XIP back on)
+        Core::dsb();   // every flash access of the scope done (XIP back on)
         hold = false;
-        asm volatile("dsb\n sev" ::: "memory");
+        Core::dsb();
+        Core::sev();
     }
 
     using Isr = brigand::list<Kvasir::Nvic::Isr<std::addressof(onNmi), Kvasir::Nvic::Index<-14>>>;

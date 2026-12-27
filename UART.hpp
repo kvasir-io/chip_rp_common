@@ -225,7 +225,7 @@ namespace Kvasir { namespace UART {
         // needed config
         // clockSpeed
         // baudRate
-        // usartInstance
+        // instance
         // txPinLocation
         // rxPinLocation
         // userConfigOverride
@@ -404,7 +404,8 @@ namespace Kvasir { namespace UART {
     // The transmit side: send() hands the bytes to a DMA channel paced by the UART's TX request, and the channel's
     // completion callback ends the transfer - only if the channel is done with it (its count at 0 and its read address
     // at the transfer's end: a completion forced, raised by an abort elsewhere, or arriving after the transfer was
-    // given up and the next one started ends nothing). A completion that never comes - the channel aborted elsewhere,
+    // given up and the next one started ends nothing, nor does a bus error that halted the channel, a buffer in flash
+    // read while XIP was off). A completion that never comes - the channel aborted elsewhere or halted by a bus error,
     // the UART reset under it or its transmit side switched off (no TX request any more: the channel stalls), the DMA
     // reset under it (channel and INTEn gone: no interrupt) - is given up after twice the transfer's time on the wire
     // plus 1 ms (txTimeout(), on TimeClock): the DMA set up again if it was reset (DmaBase::setUpAgainIfReset), the
@@ -614,13 +615,14 @@ namespace Kvasir { namespace UART {
         // RP2350: TRANS_COUNT 31:28 is MODE (0: start writes it so), 27:0 the count (12.6.2.2.1)
         static constexpr std::uint32_t transCountMask = 0x0FFF'FFFFU;
 
-        // The channel is done with the transfer in flight: its count at 0 (TRANS_COUNT "updating automatically each
-        // time a write transfer completes", RP2040 datasheet Table 124 md l.6359, RP2350 Table 1258 md l.60076) and its
-        // read address at the transfer's end (DmaBase::readAddress; 0 after a DMA reset). A DMA held in reset is not
-        // read.
+        // The channel is done with the transfer in flight: no bus error halted it (DmaBase::busError), its count at 0
+        // (TRANS_COUNT "updating automatically each time a write transfer completes", RP2040 datasheet Table 124 md
+        // l.6359, RP2350 Table 1258 md l.60076) and its read address at the transfer's end (DmaBase::readAddress; 0
+        // after a DMA reset). A DMA held in reset is not read.
         static bool channelDone_() {
             if(apply(read(Rp::Block<typename Dma::Regs>::reset)) != 0) { return false; }
-            return (Dma::template remaining<DmaChannel>() & transCountMask) == 0
+            return !Dma::template busError<DmaChannel>()
+                && (Dma::template remaining<DmaChannel>() & transCountMask) == 0
                 && Dma::template readAddress<DmaChannel>() == end_;
         }
 
@@ -651,9 +653,12 @@ namespace Kvasir { namespace UART {
         // the abort included - then the channel unless it is done, then the UART (its registers are read only out of
         // reset; a receive side it finds down is owed to the reader). A transfer the channel finished counts as sent:
         // its completion lost, or one that came in between the deadline and the abort (dropped by it), found by the
-        // same check after it - unless a reset receive() repaired hit it.
+        // same check after it - unless a reset receive() repaired hit it, or a bus error halted the channel: asked
+        // before the abort, which puts the count to 0 and clears the error, with READ_ADDR maybe at the end already (it
+        // runs on past the read that failed).
         static void abandon_() {
             bool const dmaRepaired = Dma::setUpAgainIfReset();
+            bool const busError    = Dma::template busError<DmaChannel>();
             if(!channelDone_()) {
                 static_cast<void>(
                   Dma::template abort<DmaChannel>());   // the channel stopped, its callback cleared
@@ -669,7 +674,7 @@ namespace Kvasir { namespace UART {
                 }
                 setUpAgain_();
             }
-            bool const sent = !uartRepaired && !txHitByReset_
+            bool const sent = !uartRepaired && !txHitByReset_ && !busError
                            && (!busy.load(std::memory_order_relaxed) || channelDone_());
             txHitByReset_   = false;
             busy.store(false, std::memory_order_relaxed);
@@ -770,7 +775,7 @@ namespace Kvasir { namespace UART {
                 base::rxbuffer_.push(std::nullopt);
             }
             if(intflag.template get<2>()) { apply(set(Regs::UARTICR::rtic)); }
-            // What the FIFO (or the one-deep holding register) has, at most RxFifoDepth reads per
+            // What the FIFO (or the one-deep holding register) has, at most rxFifoDepth reads per
             // pass, so a peer that never stops sending cannot keep the handler running: what is
             // left re-raises the interrupt - UARTRXINTR stays asserted while the level is at or
             // above the trigger, UARTRTINTR fires when data stays unread for 32 bit periods
@@ -824,7 +829,7 @@ namespace Kvasir { namespace UART {
                 return;
             }
             apply(base::uartPinConfig);
-            // Drop one FIFO's worth (RxFifoDepth reads at most: a peer sending without pause
+            // Drop one FIFO's worth (rxFifoDepth reads at most: a peer sending without pause
             // cannot hold the thread here); a character still arriving is received normally.
             for(std::uint32_t n = 0; n != rxFifoDepth && !apply(read(Regs::UARTFR::rxfe)); ++n) {
                 static_cast<void>(apply(read(Regs::UARTDR::FULLREGISTER)));

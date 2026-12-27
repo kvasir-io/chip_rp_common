@@ -34,7 +34,7 @@ namespace Kvasir { namespace Pio {
     namespace Detail {
         // WS2812's configuration, program, timing checks and state machine, outside the class so
         // that the state machine can be WS2812's base (StartupOf). WS2812 derives from it too:
-        // its names stay WS2812's (NeoPixel::Program, ::DivFactor, ::PinIndex ...).
+        // its names stay WS2812's (NeoPixel::Program, ::divFactor, ::pinIndex ...).
         template<typename Pin, typename Config_>
         struct Ws2812Parts {
             static constexpr unsigned pinNumber
@@ -67,7 +67,7 @@ namespace Kvasir { namespace Pio {
                           "ledClockSpeed unreachable from clockSpeed with a 16.8 PIO divider");
 
             // The four pulse widths the program produces, in nanoseconds. The SM runs at
-            // ledClockSpeed * CyclesPerBit, so ledClockSpeed scales all four *proportionally*; a
+            // ledClockSpeed * cyclesPerBit, so ledClockSpeed scales all four *proportionally*; a
             // part that wants different ratios, such as WS2811 in its 400kHz mode, needs other
             // cycles. The asserts below are what says so at compile time instead of leaving it to
             // be discovered on a strip.
@@ -166,6 +166,7 @@ namespace Kvasir { namespace Pio {
         using Claims = brigand::append<Kvasir::DMA::Claims<Dma, DmaChannel>, typename Sm::Claims>;
 
         static inline bool                       running{false};
+        static inline bool                       cutShort{false};
         static inline typename Clock::time_point whenRdy{};
 
         /// Starts a DMA transfer of `leds` to the state machine.
@@ -193,9 +194,14 @@ namespace Kvasir { namespace Pio {
                                                             leds.data(),
                                                             leds.size() * sizeof(RGB));
 
-            running = true;
+            running  = true;
+            cutShort = false;
             return true;
         }
+
+        /// The last frame ended early: a bus error halted its DMA, the LEDs behind the break were not written. Until
+        /// the next send(), which runs as ever.
+        [[nodiscard]] static bool failed() { return cutShort; }
 
         static bool ready() {
             if(running) { return false; }
@@ -204,6 +210,12 @@ namespace Kvasir { namespace Pio {
 
         static void turn() {
             if(Sm::txStalled() && running) {
+                // the state machine also runs dry on a channel halted by a bus error, which must be cleared before it
+                // can start again
+                if(Dma::template busError<DmaChannel>()) {
+                    static_cast<void>(Dma::template abort<DmaChannel>());
+                    cutShort = true;
+                }
                 running = false;
                 whenRdy = Clock::now() + Config::resetTime;
             }

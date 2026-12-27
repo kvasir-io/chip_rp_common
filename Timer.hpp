@@ -121,7 +121,11 @@ public:
     // The raw pair, not the latched TIMELR/TIMEHR: reading TIMELR latches TIMEHR in one
     // register shared by both cores, so two readers would hand each other stale halves.
     // High-low-high catches the carry instead, and is safe from any core and any ISR.
-    [[nodiscard]] static time_point now() {
+    // (KVASIR_HOT_FUNC: called from every loop that waits for hardware and from the hot code of an image whose
+    // HOT_FUNCS is ram - there it runs from RAM, not as a flash call of its own on every turn)
+    [[nodiscard,
+      KVASIR_HOT_FUNC]] static time_point
+    now() {
         std::uint32_t hi = rawHigh();
         while(true) {
             std::uint32_t const lo  = rawLow();

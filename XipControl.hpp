@@ -1,6 +1,7 @@
 #pragma once
 // XIP off and on again around a flash access, and the flash's direct-mode commands: the RAM functions of the flash
 // path (the RP2350's QMI direct mode, XipReadMode, FlashQuadEnable; the RP2040's flash_do_cmd over XIP_SSI).
+#include "DmaFlashPause.hpp"
 #include "PinConfig.hpp"
 #include "Rom.hpp"
 #include "core/Barrier.hpp"
@@ -25,6 +26,10 @@
 // a multicore image: core 1 is kept out of the flash for every XIP-off stretch (Multicore.hpp Core1Lockout)
 #ifdef KVASIR_MULTICORE
     #include "Multicore.hpp"
+    #include "Sio.hpp"
+    #include "kvasir/Runtime/Panic.hpp"
+
+    #include <uc_log/uc_log.hpp>
 #endif
 #ifdef KVASIR_CHIP_RP2040
     #include "chip/Boot2.hpp"
@@ -289,11 +294,47 @@ namespace Kvasir { namespace Flash {
     };
 #endif
 
+#ifdef KVASIR_MULTICORE
+    namespace Detail {
+        // A flash access with XIP off that core 1 asked for; pc: in the function that constructs the XipDisabler.
+        [[noreturn,
+          gnu::noinline,
+          gnu::cold]] inline void
+        xipOffOnCore1(std::uint32_t pc) {
+            KVASIR_DETAIL_FATAL_AT(
+              Kvasir::Panic::Cause::checkFailed,
+              pc,
+              1U,
+              "flash access with XIP off from core 1 (in the function at {:#x}): core 0 would run "
+              "on from the flash; let core 0 do it",
+              pc);
+        }
+
+        struct Core0Only {
+            explicit Core0Only(std::uint32_t pc) {
+                if(Kvasir::Sio::cpuId() != 0U) { xipOffOnCore1(pc); }
+            }
+        };
+    }   // namespace Detail
+#endif
+
+    // What every XIP-off stretch starts with (FlashOps, Flash::Region, Flash::Chip, Qmi, BootInfo's boot ROM calls, the
+    // RP2040's flash_do_cmd). In a multicore image it is core 0's: core 1 is locked out of the flash meanwhile, core 0
+    // cannot be (Multicore.hpp Core1Lockout). Constructed on core 1 it panics in every build, while XIP is still on:
+    // going on would leave core 0 fetching from a QMI in direct mode, a stopped chip with no record. The panic's pc is
+    // in the function that constructs it - FlashOps' or Flash::Region's, or the application's where those are inlined
+    // into it - so it says which operation, not always which line of the application asked. Constructed before anything
+    // records or prepares the operation (FlashOps.hpp beginOp).
     struct XipDisabler {
         using RomConnectInternalFlash = void (*)();
         using RomFlashExitXip         = void (*)();
         using RomFlashFlushCache      = void (*)();
         using XipEnableFunction       = void (*)();
+
+#ifdef KVASIR_MULTICORE
+        // the first member: nothing else of the construction runs on core 1
+        [[no_unique_address]] Detail::Core0Only const core0Only{KVASIR_DETAIL_CALLER_PC()};
+#endif
 
         RomConnectInternalFlash const connectInternalFlash;
         RomFlashExitXip const         flashExitXip;
@@ -313,6 +354,19 @@ namespace Kvasir { namespace Flash {
                       "the XIP setup function's 256 bytes");
 #endif
 
+#if defined(KVASIR_CHIP_RP2350) && defined(KVASIR_RAM_ONLY) && KVASIR_RAM_ONLY
+        // A RAM image may run on a chip whose boot ROM never entered a flash image - BOOTSEL, an erased flash, a
+        // debugger's start after either: the ROM writes the XIP setup function to BOOTRAM only "before entering the
+        // flash image" (5.2.7), and what is there then is no code (copied and called, it ran off its 256 bytes into a
+        // bus fault). So a RAM image puts XIP back through the ROM's flash_enter_cmd_xip ('C', 'X', 5.4.8.6: 03h,
+        // "the debugger may call this function to ensure that flash is readable following a program/erase
+        // operation"); XipReadMode::apply then sets the image's own mode as after the BOOTRAM function. Its code runs
+        // from RAM: the slower read mode costs it nothing.
+        static constexpr bool xipSetupFromRom = true;
+#else
+        static constexpr bool xipSetupFromRom = false;
+#endif
+
         // The XIP setup function, copied out of BOOTRAM (never executable) into .ramExec, the
         // image's writable and executable range (chip Mpu.hpp; the stack is never executed).
         [[KVASIR_SECTION_MEMBER(".ramExec")]] alignas(
@@ -326,9 +380,12 @@ namespace Kvasir { namespace Flash {
         // core 1 parked in RAM from the disabler's construction until it is gone (after its XipGuard put XIP back)
         Multicore::Core1Lockout::Guard lockout{};
 #endif
+        // the DMA channels that could get to the flash, paused from disable() to enable()
+        Detail::DmaFlashPause dma{};
 
         static std::array<std::uint32_t,
-                          64> getXipEnable() {
+                          64>
+        getXipEnable() {
             if constexpr(Chip::part == Kvasir::Chip::Part::rp2040) {
 #ifdef KVASIR_CHIP_RP2040
                 return Kvasir::Startup::secondStageBootloader;
@@ -344,6 +401,19 @@ namespace Kvasir { namespace Flash {
             }
         }
 
+        static XipEnableFunction xipEnableFunction() {
+            if constexpr(xipSetupFromRom) {
+                return Kvasir::RomFunctions::getRomFunctionPointer<'C', 'X', XipEnableFunction>();
+            } else {
+                return reinterpret_cast<XipEnableFunction>(
+                  std::as_writable_bytes(std::span{xipEnableRamCopy}).data() + 1);
+            }
+        }
+
+#ifdef KVASIR_MULTICORE
+        // out of line in every build: core0Only takes this function's return address
+        [[gnu::noinline]]
+#endif
         XipDisabler()
           : connectInternalFlash{
               Kvasir::RomFunctions::getRomFunctionPointer<'I',
@@ -355,11 +425,12 @@ namespace Kvasir { namespace Flash {
           , flushCache{Kvasir::RomFunctions::getRomFunctionPointer<'F',
                                                                    'C',
                                                                    RomFlashFlushCache>()}
-          , xipEnable{reinterpret_cast<XipEnableFunction>(
-              std::as_writable_bytes(std::span{xipEnableRamCopy}).data() + 1)} {
-            xipEnableRamCopy = getXipEnable();
-            Kvasir::Core::dsb();   // the copy is code from here on
-            Kvasir::Core::isb();
+          , xipEnable{xipEnableFunction()} {
+            if constexpr(!xipSetupFromRom) {
+                xipEnableRamCopy = getXipEnable();
+                Kvasir::Core::dsb();   // the copy is code from here on
+                Kvasir::Core::isb();
+            }
 #ifdef KVASIR_CHIP_RP2350
             using namespace Kvasir::Peripheral::QMI;
             using QMI   = Registers<0>;
@@ -369,6 +440,7 @@ namespace Kvasir { namespace Flash {
 
         [[KVASIR_RAM_FUNC_ATTRIBUTES]] void disable() {
             KVASIR_RAM_FUNC_MARK();
+            dma.pause();
             connectInternalFlash();
             flashExitXip();
         }
@@ -389,9 +461,11 @@ namespace Kvasir { namespace Flash {
 #endif
             xipEnable();
 #ifdef KVASIR_CHIP_RP2350
-            // xipEnable() ran the BOOTRAM setup function: bootrom mode, bootrom timing.
+            // xipEnable() ran the BOOTRAM setup function (bootrom mode, bootrom timing), or in a RAM image the ROM's
+            // 03h at CLKDIV 12.
             XipReadMode::apply(flashTiming);
 #endif
+            dma.resume();
         }
     };
 

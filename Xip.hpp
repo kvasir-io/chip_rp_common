@@ -10,7 +10,7 @@
 // The XIP cache's two counters and its streaming FIFO (RP2350 datasheet 4.4.3, 4.4.4).
 //
 // Counters: every access to cached flash bumps CTR_ACC, every hit CTR_HIT; both saturate
-// and clear on any write. hitRate() over a loop says how much of it ran from the cache.
+// and clear on any write. hitPermille() over a loop says how much of it ran from the cache.
 //
 // Stream: STREAM_ADDR / STREAM_CTR make the cache controller read a run of words from
 // flash in the background into a FIFO, without polluting the cache; a DMA channel with
@@ -63,7 +63,7 @@ namespace Kvasir { namespace Xip {
     }
 
     /// A stream into RAM by DMA: `words` 32-bit words from `flashAddress` into `into`,
-    /// `f` when the channel is done.
+    /// `f` when the channel is done - or halted by a bus error: Dma::busError<Channel>(), DMA.hpp.
     template<typename Dma,
              typename Dma::Channel Channel,
              typename F>

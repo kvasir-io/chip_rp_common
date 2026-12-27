@@ -10,6 +10,13 @@ cmake_minimum_required(VERSION 3.28)
 # * uart_stream_cursor_test.cpp: UartStream's RX cursor arithmetic driven by a simulated DMA channel.
 # * pio_spi_program_test.cpp: PioSpiQueued's program (pio/PioSpiProgram.hpp) run cycle by cycle: edges, MOSI, the sample
 #   point of every bit; and the sample-cycle choice from a board's round trip.
+# * swd_program_test.cpp: the Serial Wire Debug host's two programs (pio/SwdProgram.hpp) run cycle by cycle (PioSim.hpp,
+#   a simulator of one PIO block) against a debug port that sees only the two pins (SwdTargetModel.hpp): the wire of a
+#   transfer, the dormant wake-up, the sample point against the round trip, bursts, WAIT and its replay.
+# * swd_phy_core_test.cpp: the Serial Wire Debug Phy without the chip (pio/SwdPhyCore.hpp) under kvasir_devices' debug
+#   port and memory access port layers (kvasir/Swd), on the same simulated block and debug port (SwdBench.hpp): the
+#   attach, the sample point found on the wire for every round trip, memory in runs and in bursts, a busy target and the
+#   slower clock, a silent line, a burst that fails. kvasir_devices: the checkout next to the SDK, else fetched.
 # * pwm_math_test.cpp: the PWM divider/TOP search (PwmMath.hpp), in constant and in run-time evaluation.
 # * adc_math_test.cpp: the ADC pacer divider and the channel-attribution check (AdcMath.hpp).
 # * reset_cause_test.cpp: the reset-cause decision (ResetCauseRules.hpp): a SYSRESETREQ after a RUN-pin reset is not
@@ -19,6 +26,11 @@ cmake_minimum_required(VERSION 3.28)
 #   afterwards.
 # * otp_sbpi_test.cpp: the SBPI burn of an OTP row (OtpSbpi.hpp) on a simulated bridge, access by access against the
 #   boot ROM's programming sequence (varm_otp.c), with both DPCRs; a MISS, a silent bridge and a PMC busy for good.
+# * sha256_engine_test.cpp: the SHA-256 message on a hash block (Sha256Engine.hpp) on a model of the RP2350's: another
+#   implementation's digests for every length class, one user at a time, a block that does not answer, whole blocks by
+#   DMA.
+# * sha256_driver_test.cpp: the same block behind its registers (Sha256.hpp) and the boot ROM wrappers that share it
+#   (BootInfo.hpp), on the Kvasir SDK's register mock with stand-ins for the generated headers (sha256_driver/).
 # * pin_function_test.cpp: the pin-function formulas and the drivers' pin check (PinConfig.hpp functionSelect,
 #   isValidPin, the refusal's text) against RP2040 Table 2 / RP2350 Table 677.
 # * register_alias_test.cpp, pll_search_test.cpp: the RP alias backend on the Kvasir SDK's register mock, the PLL search
@@ -101,6 +113,11 @@ target_include_directories(pio_spi_program_test PRIVATE ${_chip_rp_common})
 target_compile_options(pio_spi_program_test PRIVATE ${_warnings})
 add_test(NAME pio_spi_program_test COMMAND pio_spi_program_test)
 
+add_executable(swd_program_test swd_program_test.cpp)
+target_include_directories(swd_program_test PRIVATE ${_chip_rp_common})
+target_compile_options(swd_program_test PRIVATE ${_warnings})
+add_test(NAME swd_program_test COMMAND swd_program_test)
+
 add_executable(uart_stream_cursor_test uart_stream_cursor_test.cpp)
 target_include_directories(uart_stream_cursor_test PRIVATE ${_chip_rp_common})
 target_compile_options(uart_stream_cursor_test PRIVATE ${_warnings})
@@ -136,6 +153,12 @@ target_include_directories(otp_sbpi_test PRIVATE ${_chip_rp_common})
 target_compile_options(otp_sbpi_test PRIVATE ${_warnings})
 add_test(NAME otp_sbpi_test COMMAND otp_sbpi_test)
 
+# ---- the SHA-256 message on a hash block (Sha256Engine.hpp), on a model of the RP2350's block
+add_executable(sha256_engine_test sha256_engine_test.cpp)
+target_include_directories(sha256_engine_test PRIVATE ${_chip_rp_common})
+target_compile_options(sha256_engine_test PRIVATE ${_warnings})
+add_test(NAME sha256_engine_test COMMAND sha256_engine_test)
+
 # ---- the pin-function formulas (PinConfig.hpp) against the datasheets' tables, for all three variants: building is the
 # test (static_assert). PinConfig.hpp wants a chip identity; the test names the variants itself.
 add_executable(pin_function_test pin_function_test.cpp)
@@ -164,6 +187,13 @@ endif()
 include("${KVASIR_ROOT}/cmake/kvasir_locate.cmake")
 include(${KVASIR_ROOT}/cmake/kvasir_sdk_targets.cmake) # kvasir::base, kvasir::test_support
 
+# ---- the Serial Wire Debug Phy's core under the layers that use a Phy (kvasir_devices kvasir/Swd: headers only)
+kvasir_locate(DEVICES)
+add_executable(swd_phy_core_test swd_phy_core_test.cpp)
+target_include_directories(swd_phy_core_test PRIVATE ${_chip_rp_common} ${KVASIR_DEVICES_ROOT}/src)
+target_compile_options(swd_phy_core_test PRIVATE ${_warnings})
+add_test(NAME swd_phy_core_test COMMAND swd_phy_core_test)
+
 # the mock's Recorder is a global by design (the SDK's tests/kvasir_test.hpp)
 set(_sdk_test_warnings ${_warnings} $<$<CXX_COMPILER_ID:Clang>:-Wno-global-constructors -Wno-exit-time-destructors>)
 
@@ -188,6 +218,30 @@ foreach(_chip RP2040 RP2350)
     target_compile_options(sio_state_test_${_c} PRIVATE ${_sdk_test_warnings})
     add_test(NAME sio_state_test_${_c} COMMAND sio_state_test_${_c})
 endforeach()
+
+# the SHA-256 driver and the boot ROM wrappers that share its block. The generated register headers, the DMA driver and
+# the boot ROM are stand-ins (sha256_driver/): the headers under test go beside them, where their quoted includes look
+# first.
+set(_sha_dir ${CMAKE_CURRENT_BINARY_DIR}/sha256_driver)
+file(
+    GLOB_RECURSE _stand_ins
+    RELATIVE ${CMAKE_CURRENT_LIST_DIR}/sha256_driver
+    CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/sha256_driver/*.hpp)
+foreach(_h IN LISTS _stand_ins)
+    configure_file(sha256_driver/${_h} ${_sha_dir}/${_h} COPYONLY)
+endforeach()
+foreach(_h Sha256.hpp Sha256Engine.hpp BootLock.hpp BootInfo.hpp)
+    configure_file(${_chip_rp_common}/${_h} ${_sha_dir}/${_h} COPYONLY)
+endforeach()
+add_executable(sha256_driver_test sha256_driver_test.cpp)
+target_link_libraries(sha256_driver_test PRIVATE kvasir::test_support)
+target_compile_definitions(sha256_driver_test PRIVATE KVASIR_REGISTER_MOCK KVASIR_CHIP_RP2350)
+target_include_directories(sha256_driver_test PRIVATE ${_sha_dir} ${CMAKE_CURRENT_LIST_DIR})
+# BootInfo.hpp's RAM functions: on a host their mark is an empty statement, and gcc ignores long_call
+target_compile_options(
+    sha256_driver_test PRIVATE ${_sdk_test_warnings} $<$<CXX_COMPILER_ID:Clang>:-Wno-extra-semi-stmt>
+                               $<$<CXX_COMPILER_ID:GNU>:-Wno-attributes>)
+add_test(NAME sha256_driver_test COMMAND sha256_driver_test)
 
 add_executable(pll_search_test pll_search_test.cpp)
 target_link_libraries(pll_search_test PRIVATE kvasir::test_support) # test_harness.hpp
@@ -259,6 +313,7 @@ list(
     reset_cause_test.cpp
     crystal_counts_test.cpp
     otp_sbpi_test.cpp
+    sha256_engine_test.cpp
     watchdog_math_test.cpp
     flash_timing_math_test.cpp)
 set(_abs_sources)

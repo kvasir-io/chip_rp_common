@@ -1,7 +1,7 @@
 #pragma once
 // A PIO assembler that runs in the compiler: the program is a C++ value, built by `Asm`, and
 // `Program<...>` turns it into the type every PIO driver takes - the same members a pioasm `-o kvasir` header has
-// (Instructions, WrapTarget, Wrap, ...), so StateMachine, Provides and programId need nothing new.
+// (instructions, wrapTarget, wrap, ...), so StateMachine, Provides and programId need nothing new.
 //
 //   template<unsigned Bits>
 //   struct ShiftIn : Kvasir::Pio::Program<Kvasir::Pio::assemble([](Kvasir::Pio::Asm& a) {
@@ -161,9 +161,9 @@ namespace Kvasir { namespace Pio {
     enum class Wait : std::uint8_t { gpio, pin, irq, jmppin /*v1*/ };
     enum class IrqMode : std::uint8_t { plain = 0, prev = 1 /*v1*/, rel = 2, next = 3 /*v1*/ };
     enum class Set : std::uint8_t { pins = 0, x = 1, y = 2, pindirs = 4 };
-    // pioasm's `.fifo` values (pio_enums.h), as its headers carry them in FifoMode
+    // pioasm's `.fifo` values (pio_enums.h), as its headers carry them in fifoMode
     enum class Fifo : std::uint8_t { txrx, tx, rx, txget /*v1*/, txput /*v1*/, putget /*v1*/ };
-    // pioasm's `.mov_status` types, as its headers carry them in MovStatusType (-1: none)
+    // pioasm's `.mov_status` types, as its headers carry them in movStatusType (-1: none)
     enum class MovStatusKind : std::int8_t {
         none       = -1,
         txLessThan = 0,

@@ -852,7 +852,7 @@ namespace Kvasir { namespace DefaultClockSettings {
         using QMI = Registers<0>;
         (void)Detail::flashTiming<ClockSpeed, MaxFlashFreq>();   // the static_asserts
         constexpr std::uint32_t bootClkdiv = Detail::bootClkdiv<ClockSpeed, MaxFlashFreq>();
-        // This divider with rxdelay 2 (XipReadMode::TimingAtClkRef, which the resus handler runs
+        // This divider with rxdelay 2 (XipReadMode::timingAtClkRef, which the resus handler runs
         // coreClockInit() on) samples half an SCK period plus one clk_sys cycle after the edge the
         // flash launches on. The bit is valid from 10 ns after that edge at the latest: 2.5 ns
         // clk_sys to QSPI output + 1.5 ns QSPI input to clk_sys (RP2350 datasheet Table 1401,
@@ -1323,7 +1323,7 @@ namespace Kvasir { namespace DefaultClockSettings {
     // clk_sys runs from is left alone; clk_usb and clk_adc are stopped first only when they run from PLL_USB (a
     // degraded tree's run from the ROSC or the crystal). Returns the first source that does not come, or ok;
     // switchToSources() then switches, interrupts masked. From flash: the timing it is on reads at every clock involved
-    // (flashInit's boot timing, a degraded boot's degradedFlashTiming, the resus's TimingAtClkRef).
+    // (flashInit's boot timing, a degraded boot's degradedFlashTiming, the resus's timingAtClkRef).
     // The caller's loop is held for the bound of a source that does not come: a crystal that does not start
     // XoscStableBoundFor (~0.85 s on an RP2350 A2's ROSC at the default's 100 ms, measured; ~1.6 s at XoscDelay's
     // 192 ms) and then XoscMeasured's counts (Clocks::XoscStartupConfig), a PLL PllLockBound - crystalStarted() first keeps the crystal's out of it.

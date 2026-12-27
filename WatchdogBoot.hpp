@@ -6,7 +6,7 @@
 //
 // Who owns which WATCHDOG scratch word:
 //   SCRATCH4..7  this vector (CoreResetGuard arms it, Rp::watchdogReboot() disarms it)
-//   SCRATCH3     RP2040: CoreResetGuard's cause word (PM::CoreResetCarried below)
+//   SCRATCH3     RP2040: CoreResetGuard's cause word (PM::coreResetCarried below)
 //   SCRATCH2/3   RP2350: the boot ROM's reboot() writes its p0/p1 there (RP2350 datasheet 5.4.8.24)
 //   SCRATCH1     both: the chip-reset mark, written by every boot (PM::markChipReset, ResetCauseRules.hpp)
 //   SCRATCH0     no SDK or chip path writes it: the application's

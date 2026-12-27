@@ -355,7 +355,7 @@ public:
           set(Regs::SIE_CTRL::pullup_en),
           set(Regs::SIE_CTRL::ep0_int_1buf),
           clear(Regs::SIE_CTRL::pulldown_en),
-          // EP0 single buffered, see EndpointOps::DoubleBuffered.
+          // EP0 single buffered, see EndpointOps::doubleBuffered.
           write(Regs::SIE_CTRL::ep0_double_buf, Kvasir::Register::value<0>())));
     }
 

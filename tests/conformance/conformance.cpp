@@ -170,7 +170,6 @@ using RegisterSets
                   P::PIO::Registers<0>,
                   P::PIO::Registers<1>,
                   P::PIO::Registers<2>,
-                  P::PLL::Registers<1>,
                   P::PWM::Registers<>,
                   P::SHA256::Registers<>,
                   P::SPI::Registers<0>,

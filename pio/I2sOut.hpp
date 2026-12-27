@@ -94,7 +94,7 @@ namespace Kvasir { namespace Pio {
 
             /// The frame rate the divider really produces; 0 in slave mode, where the codec decides.
             /// The divider as the machine is given it (getDiv truncates the fraction, as ClockOut's
-            /// AchievedHz): clockSpeed / (64 x (INT + FRAC / 256)), RP2040 datasheet Table 390 (md
+            /// achievedHz): clockSpeed / (64 x (INT + FRAC / 256)), RP2040 datasheet Table 390 (md
             /// l.21316), RP2350 Table 1051 (md l.49985). Rounding it instead claimed 47998.46 Hz for
             /// 48 kHz at 125 MHz, where LRCK runs at 48003.07.
             static constexpr double achievedSampleRate = [] {
@@ -123,7 +123,7 @@ namespace Kvasir { namespace Pio {
     ///   smInstance   (required) 0..3
     ///   sampleRate   (required) frames a second. Sets the divider in master mode; in slave
     ///                           mode only the buffer maths uses it.
-    ///   Role         (default master)
+    ///   role         (default master)
     ///   bufferFrames (default 512) frames in each of the two buffers (21 ms at 48 kHz).
     ///   statistics   (default true) count the buffers sent and the underruns (frames(),
     ///                           underrunCount()); false: no counters in RAM, no counting (and no
@@ -251,8 +251,8 @@ namespace Kvasir { namespace Pio {
         /// a refill (the DMA interrupt held off longer than the 8 frames the FIFO holds) came too late and the line
         /// held a bit, an audible glitch. The DMA interrupt reads and clears FDEBUG.TXSTALL ("stalled on empty TX FIFO
         /// during a blocking PULL, or an OUT with autopull enabled", RP2040 datasheet Table 379 md l.21087, RP2350
-        /// Table 1040 md l.49747) for it: at most one a buffer, however long the stall. With no Fill installed the
-        /// buffers hold silence, which is no underrun.
+        /// Table 1040 md l.49747) for it: at most one a buffer, however long the stall. A buffer cut short by a DMA bus
+        /// error counts as one too. With no Fill installed the buffers hold silence, which is no underrun.
         [[nodiscard]] static std::uint32_t underrunCount()
             requires statistics
         {
@@ -294,6 +294,16 @@ namespace Kvasir { namespace Pio {
         static void onComplete_() {
             if(!running) { return; }
             auto const justFinished = static_cast<std::uint8_t>(1U - next);
+
+            // The buffer was cut short by a bus error (the same interrupt): the channel cleared, the next buffer
+            // started with the callback again - abort() emptied its slot; this runs on a copy of the callable.
+            if(Dma::template busError<DmaChannel>()) {
+                static_cast<void>(Dma::template abort<DmaChannel>());
+                send_();
+                if constexpr(statistics) { ++Stats::underruns; }
+                if(fill) { fill(std::span<Frame>{buffers[justFinished]}); }
+                return;
+            }
 
             Dma::template retrigger<
               DmaChannel,

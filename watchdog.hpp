@@ -22,7 +22,7 @@
 // PSM.WDSEL / RESETS.WDSEL select - chip/StartUp.hpp's FirstInitStep selects everything.
 //
 //   struct WatchdogConfig {
-//       static constexpr auto clockSpeed   = HW::CrystalSpeed;   // clk_ref, which the tick divides
+//       static constexpr auto clockSpeed   = HW::crystalSpeed;   // clk_ref, which the tick divides
 //       static constexpr auto overrunTime  = 1s;
 //       static constexpr bool pauseOnDebug = true;               // optional, default true
 //   };

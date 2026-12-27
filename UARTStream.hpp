@@ -30,7 +30,8 @@
 //   - all its bytes went to the UART (TRANS_COUNT 0 and READ_ADDR at the run's end: DmaBase::readAddress) - its
 //     completion was lost (the interrupt enable) or is still on its way (taken on the other core, waiting for TxTag):
 //     the run counts as sent and the next one starts;
-//   - else the transmit side recovers as the queue UART does: the DMA set up again if it was reset
+//   - else (a run cut short by a bus error included) the transmit side recovers as the queue UART does: the DMA set
+//     up again if it was reset
 //     (DmaBase::setUpAgainIfReset), the channel aborted - a completion that raced the look and the abort is found by
 //     the same check and counts as sent -, the UART's Startup steps again if it was reset, disabled or one of its
 //     stream sides switched off (UARTEN, TXE/RXE, TXDMAE/RXDMAE), the run dropped and counted (txTimeouts()),
@@ -60,7 +61,8 @@
 //
 // A dead receive side is restarted by the reader's calls when they find nothing new (readReserve, available) and by
 // rxLost(): the DMA held in reset (released) or reset (CTRL's RING_SIZE reads 0, DmaBase::channelState), the channel
-// paused or aborted (EN clear, or idle with elements left), the UART reset, disabled or its receive side switched off.
+// paused, aborted or halted by a bus error (EN clear, CTRL.AHB_ERROR, or idle with elements left), the UART reset,
+// disabled or its receive side switched off.
 // The channel starts again at the next whole segment with the ring emptied (UARTStreamCursor.hpp restart());
 // rxLost().restarts counts it, rxLost().dropped what the reader had been shown and not committed - the characters the
 // channel wrote after the reader's last look are gone with its count after a DMA reset, and the UART dropped what
@@ -416,7 +418,8 @@ namespace Kvasir { namespace UART {
             }
         }
 
-        /// Under TxTag: every byte of the run in flight went to the UART - the channel's count at 0 (TRANS_COUNT
+        /// Under TxTag: every byte of the run in flight went to the UART - no bus error halted the channel
+        /// (DmaBase::busError), its count at 0 (TRANS_COUNT
         /// "updating automatically each time a write transfer completes", RP2040 datasheet Table 124 md l.6359,
         /// RP2350 Table 1258 md l.60076) and its read address at the run's end (DmaBase::readAddress). A DMA reset
         /// clears both, and READ_ADDR 0 is no run's end; a DMA held in reset is not read.
@@ -424,7 +427,8 @@ namespace Kvasir { namespace UART {
             requires streamsTx
         {
             if(dmaHeldInReset_()) { return false; }
-            return (Dma::template remaining<Tx::channel>() & transCountMask) == 0
+            return !Dma::template busError<Tx::channel>()
+                && (Dma::template remaining<Tx::channel>() & transCountMask) == 0
                 && Dma::template readAddress<Tx::channel>() == tx_.runEnd;
         }
 
@@ -516,6 +520,8 @@ namespace Kvasir { namespace UART {
             requires streamsTx
         {
             bool const dmaRepaired = Dma::setUpAgainIfReset();
+            // asked before the abort, which clears it: READ_ADDR may be at the run's end already
+            bool const busError = Dma::template busError<Tx::channel>();
             if(!txRunDone_()) {
                 static_cast<void>(
                   Dma::template abort<Tx::channel>());   // stopped, a raced completion dropped
@@ -527,7 +533,7 @@ namespace Kvasir { namespace UART {
                 }
                 setUpAgain_();
             }
-            bool const sent = !uart.needsSetUp && !txRunHitByReset_() && txRunDone_();
+            bool const sent = !uart.needsSetUp && !busError && !txRunHitByReset_() && txRunDone_();
             if(!sent) { tx_.failed = true; }
             if(!sent || dmaRepaired) { tx_.timeouts = tx_.timeouts + 1U; }
             endTxRun_();
@@ -702,7 +708,7 @@ namespace Kvasir { namespace UART {
                                               .ringOnWrite    = true};
         }
 
-        // the channel writing segment `at / SegmentElems` from element `at` of the ring on (it wraps there by itself)
+        // the channel writing segment `at / segmentElems` from element `at` of the ring on (it wraps there by itself)
         static void startRxAt_(std::uint32_t at)
             requires streamsRx
         {
@@ -714,15 +720,15 @@ namespace Kvasir { namespace UART {
         }
 
         // Under RxTag, with the ring's count at 0 and a segment running: whether that 0 is the segment's end - the
-        // channel still enabled and the ring's (RING_SIZE as configured). A DMA reset puts CTRL (EN, RING_SIZE) and
-        // TRANS_COUNT to 0; an abort (DmaBase::abort clears EN first) "clears the transfer counter" in the middle of a
-        // segment (RP2040 datasheet 2.5.5.3 md l.5721, RP2350 12.6.8.3 md l.59241). Either 0 says nothing about what
-        // the channel wrote.
+        // channel still enabled, no bus error, and the ring's (RING_SIZE as configured). A DMA reset puts CTRL (EN,
+        // RING_SIZE) and TRANS_COUNT to 0; an abort (DmaBase::abort clears EN first) "clears the transfer counter" in
+        // the middle of a segment (RP2040 datasheet 2.5.5.3 md l.5721, RP2350 12.6.8.3 md l.59241). Either 0 says
+        // nothing about what the channel wrote.
         static bool zeroIsSegmentEnd_()
             requires streamsRx
         {
             auto const ch = Dma::template channelState<Rx::channel>();
-            return ch.enabled && ch.ringBits == ringBits;
+            return ch.enabled && !ch.busError && ch.ringBits == ringBits;
         }
 
         // A segment's end: the count at 0 with the channel still the ring's and enabled (zeroIsSegmentEnd_), and a
@@ -754,13 +760,15 @@ namespace Kvasir { namespace UART {
         }
 
         // Under RxTag: elements the channel has written since start, or what the reader was last shown while the
-        // channel cannot say (the DMA held in reset; a count of 0 that is no segment's end: CTRL reset with it, or
-        // the channel aborted).
+        // channel cannot say (the DMA held in reset; a bus error, seen after the count was read: the last writes it
+        // counted may be suppressed ones, RP2350 datasheet 12.6.7.3; a count of 0 that is no segment's end: CTRL reset
+        // with it, or the channel aborted).
         static std::uint32_t writtenTotal_()
             requires streamsRx
         {
             if(dmaHeldInReset_()) { return rx_.shown; }
             std::uint32_t const tc = Dma::template remaining<Rx::channel>() & transCountMask;
+            if(Dma::template busError<Rx::channel>()) { return rx_.shown; }
             if(tc == 0 && !rx_.stalled && !zeroIsSegmentEnd_()) { return rx_.shown; }
             rx_.shown = Detail::writtenTotal(rx_.segDone, rx_.stalled, tc, segmentElems);
             return rx_.shown;
@@ -790,8 +798,8 @@ namespace Kvasir { namespace UART {
         /// write the bits of channels an abort elsewhere clears on purpose, if abort() did not hold them (RP2040-E13,
         /// DmaBase::abort). The UART set up again if it needs it (a reset it finds counts for the transmit side), the
         /// give-ups that found the receive side down counted as restarts, the ring's channel restarted if the receive
-        /// side was down or the channel is dead: reset (RING_SIZE 0), paused or aborted (EN clear), or idle with
-        /// elements left while no stall holds it.
+        /// side was down or the channel is dead: reset (RING_SIZE 0), paused or aborted (EN clear), halted by a bus
+        /// error, or idle with elements left while no stall holds it.
         static void watchRx_()
             requires streamsRx
         {
@@ -812,7 +820,7 @@ namespace Kvasir { namespace UART {
             }
             bool       dead = uart.rxDown;
             auto const ch   = Dma::template channelState<Rx::channel>();
-            if(ch.ringBits != ringBits || !ch.enabled
+            if(ch.ringBits != ringBits || !ch.enabled || ch.busError
                || (!ch.busy && !rx_.stalled
                    && (Dma::template remaining<Rx::channel>() & transCountMask) != 0))
             {

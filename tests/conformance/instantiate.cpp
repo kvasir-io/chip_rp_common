@@ -26,6 +26,7 @@
 #include "chip/rp_common/PioSpiQueued.hpp"
 #include "chip/rp_common/SPIQueued.hpp"
 #ifdef KVASIR_CHIP_RP2350
+    #include "chip/PicobinSeal.hpp"
     #include "chip/rp_common/Sha256.hpp"
     #include "chip/rp_common/Trng.hpp"
 #endif
@@ -38,7 +39,9 @@
 #endif
 
 #include <chrono>
+#include <cstddef>
 #include <ratio>
+#include <span>
 
 namespace Conformance {
 using Kvasir::Io::PinLocation;
@@ -65,17 +68,32 @@ struct UartConfig {
     static constexpr auto isrPriority   = 3;
 };
 
-// The PIO SPI master: its own pins on PIO1 (the program fits beside nothing else there); a 14..18 ns round trip, which
-// gives the sample cycle 5 at both chips' clocks.
+// The PIO SPI master: its own pins on PIO1 (the program fits beside nothing else there). Three configurations, one for
+// each place its program can take a sample at (pio/PioSpiProgram.hpp): this one, at the default four cycles a bit, in
+// SCK's low phase - a 14..18 ns round trip gives the sample cycle 5 at both chips' clocks.
 struct PioSpiConfig {
-    static constexpr auto clockSpeed                  = clockSpeedValue;
-    static constexpr auto pioInstance                 = 1;
-    static constexpr auto smInstance                  = 0;
-    using Sck                                         = PinLocation<0, 10>;
-    using Mosi                                        = PinLocation<0, 11>;
-    using Miso                                        = PinLocation<0, 12>;
-    static constexpr std::uint32_t misoRoundTripMinNs = 14;
-    static constexpr std::uint32_t misoRoundTripMaxNs = 18;
+    static constexpr auto clockSpeed  = clockSpeedValue;
+    static constexpr auto pioInstance = 1;
+    static constexpr auto smInstance  = 0;
+    using Sck                         = PinLocation<0, 10>;
+    using Mosi                        = PinLocation<0, 11>;
+    using Miso                        = PinLocation<0, 12>;
+    static constexpr std::chrono::nanoseconds misoRoundTripMin{14};
+    static constexpr std::chrono::nanoseconds misoRoundTripMax{18};
+};
+
+// Three cycles a bit, the fewest: the one sample cycle there is, 4, falls on SCK's rising edge.
+struct PioSpiRisingEdgeConfig : PioSpiConfig {
+    static constexpr unsigned cyclesPerBit = 3;
+};
+
+// Five cycles a bit, an odd count (low for two, high for three), and a slow device: at both clocks a 32..50 ns round
+// trip gives the sample cycle 8, the high phase's second, with a cycle of its own for the rising edge. Its longest one
+// counts: a device never slower than the shortest would be sampled earlier.
+struct PioSpiHighPhaseConfig : PioSpiConfig {
+    static constexpr unsigned                 cyclesPerBit = 5;
+    static constexpr std::chrono::nanoseconds misoRoundTripMin{32};
+    static constexpr std::chrono::nanoseconds misoRoundTripMax{50};
 };
 
 struct SpiConfig {
@@ -97,6 +115,14 @@ struct I2cConfig {
     static constexpr auto sclPinLocation = PinLocation<0, 3>{};
     static constexpr auto baudRate       = 400'000;
     static constexpr auto isrPriority    = 3;
+};
+
+// both optional knobs of the I2C pins and block: the pads' own pull-ups, and actions after the block's configuration
+struct I2cPulledConfig : I2cConfig {
+    static constexpr bool internalPullUps = true;
+    static constexpr auto userConfigOverride
+      = Kvasir::MPL::list(write(Kvasir::Peripheral::I2C::Registers<1>::IC_SDA_SETUP::sda_setup,
+                                Kvasir::Register::value<50>()));
 };
 
 struct PwmConfig {
@@ -225,11 +251,85 @@ template struct Kvasir::SPI::QueuedFront<
                                                    Conformance::Dma::Channel::ch2,
                                                    Conformance::Dma::Channel::ch3,
                                                    Conformance::Dma::Priority::low>>::Core>;
+// the other two configurations: the half, which holds the program and the machine's set-up from it
+template struct Kvasir::SPI::Detail::PioSpiQueuedHalf<
+  Conformance::PioSpiRisingEdgeConfig,
+  Conformance::SystickClock,
+  Conformance::Dma,
+  Kvasir::SPI::QueuedDma<Conformance::Dma,
+                         Conformance::Dma::Channel::ch2,
+                         Conformance::Dma::Channel::ch3,
+                         Conformance::Dma::Priority::low>,
+  8,
+  16,
+  Kvasir::SPI::PioSpiTiming>;
+template struct Kvasir::SPI::Detail::PioSpiQueuedHalf<
+  Conformance::PioSpiHighPhaseConfig,
+  Conformance::SystickClock,
+  Conformance::Dma,
+  Kvasir::SPI::QueuedDma<Conformance::Dma,
+                         Conformance::Dma::Channel::ch2,
+                         Conformance::Dma::Channel::ch3,
+                         Conformance::Dma::Priority::low>,
+  8,
+  16,
+  Kvasir::SPI::PioSpiTiming>;
+
+namespace Conformance {
+// each configuration reaches the program with its own cycles a bit, sample cycle and rate, and together they take every
+// branch of it: the sample before, at and after the rising edge
+template<typename Config>
+using PioSpi = Kvasir::SPI::PioSpiQueued<
+  Config,
+  SystickClock,
+  Dma,
+  Kvasir::SPI::QueuedDma<Dma, Dma::Channel::ch2, Dma::Channel::ch3, Dma::Priority::low>>;
+
+template<typename Config, unsigned CyclesPerBit, unsigned SampleCycle>
+inline constexpr bool pioSpiRuns = PioSpi<Config>::Program::cyclesPerBit == CyclesPerBit
+                                && PioSpi<Config>::Program::sampleCycles == SampleCycle
+                                && PioSpi<Config>::rateHz == clockSpeedValue / CyclesPerBit;
+
+/// The sample's cycle within the bit it is taken in, past SCK's rising edge: below 0 the low phase, 0 the edge.
+template<typename Config>
+inline constexpr int pioSpiPastRisingEdge
+  = static_cast<int>(PioSpi<Config>::Program::sampleCycles)
+  - static_cast<int>(PioSpi<Config>::Program::cyclesPerBit + PioSpi<Config>::Program::lowCycles);
+
+static_assert(pioSpiRuns<PioSpiConfig,
+                         4,
+                         5>
+              && pioSpiPastRisingEdge<PioSpiConfig> < 0);
+static_assert(pioSpiRuns<PioSpiRisingEdgeConfig,
+                         3,
+                         4>
+              && pioSpiPastRisingEdge<PioSpiRisingEdgeConfig> == 0);
+static_assert(pioSpiRuns<PioSpiHighPhaseConfig,
+                         5,
+                         8>
+              && pioSpiPastRisingEdge<PioSpiHighPhaseConfig> > 0);
+}   // namespace Conformance
+
 template struct Kvasir::I2C::
   I2CBehaviorQueued<Conformance::I2cConfig, Conformance::SystickClock, 4, 16>;
 // I2CBehaviorQueued is its hardware half and the front (kvasir_devices I2C/Controller/QueuedFront.hpp), named here as SPIQueued's
 template struct Kvasir::I2C::Detail::
   I2CQueuedHalf<Conformance::I2cConfig, Conformance::SystickClock, 4, 16>;
+template struct Kvasir::I2C::
+  I2CBehaviorQueued<Conformance::I2cPulledConfig, Conformance::SystickClock, 4, 16>;
+
+namespace Conformance {
+// each knob changes the step it belongs to: one that is declared and applied nowhere fails here
+using I2cPlain  = Kvasir::I2C::Detail::I2CBase<I2cConfig>;
+using I2cPulled = Kvasir::I2C::Detail::I2CBase<I2cPulledConfig>;
+static_assert(!std::is_same_v<decltype(I2cPlain::initStepPinConfig),
+                              decltype(I2cPulled::initStepPinConfig)>);
+static_assert(!std::is_same_v<decltype(I2cPlain::initStepPeripheryConfig),
+                              decltype(I2cPulled::initStepPeripheryConfig)>);
+static_assert(!std::is_same_v<decltype(I2cPlain::makeReleased(I2cConfig::sdaPinLocation)),
+                              decltype(I2cPulled::makeReleased(I2cConfig::sdaPinLocation))>);
+}   // namespace Conformance
+
 template struct Kvasir::I2C::QueuedFront<
   Kvasir::I2C::I2CBehaviorQueued<Conformance::I2cConfig, Conformance::SystickClock, 4, 16>::Core>;
 template struct Kvasir::PWM::PWM<Kvasir::Io::PinLocation<0, 7>, Conformance::PwmConfig>;
@@ -247,6 +347,28 @@ template struct Kvasir::Powman::Alarm<Kvasir::Powman::AonTimer<Conformance::crys
                                       &Conformance::onAlarm>;
 template struct Kvasir::Trng::Trng<>;
 template struct Kvasir::Sha256::Sha256<>;
+template void Kvasir::Sha256::Sha256<>::Engine::updateDma<Conformance::Dma,
+                                                          Conformance::Dma::Channel::ch1>(
+  std::span<std::byte const>,
+  void (*&&)());
+template bool Kvasir::Sha256::Sha256<>::Engine::abortDma<Conformance::Dma,
+                                                         Conformance::Dma::Channel::ch1>();
+// the block as the engine of a picobin seal and walk
+template std::expected<Kvasir::Picobin::Seal,
+                       Kvasir::Picobin::SealError>
+Kvasir::Picobin::sealOrSoftware<Kvasir::Sha256::Sha256<>::Engine>(
+  std::span<std::byte const>,
+  Kvasir::Picobin::SealRequest const&,
+  Kvasir::Picobin::NothingBetween,
+  Kvasir::Picobin::NothingBetween);
+template Kvasir::Picobin::Walker
+Kvasir::Picobin::walkOrSoftware<Kvasir::Sha256::Sha256<>::Engine>(std::span<std::byte const>,
+                                                                  Kvasir::Picobin::Window,
+                                                                  Kvasir::Picobin::BootRules const&,
+                                                                  bool,
+                                                                  bool,
+                                                                  Kvasir::Picobin::NothingBetween,
+                                                                  Kvasir::Picobin::NothingBetween);
 #endif
 template struct Kvasir::Clocks::FrequencyCounter<Conformance::crystalSpeed>;
 template struct Kvasir::DefaultClockSettings::Settings<Conformance::clockSpeedValue,
