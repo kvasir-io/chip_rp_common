@@ -316,12 +316,19 @@ void sniffer() {
 
 // ---- the ADC's buffers
 
+// the first ADC input of the part, as in instantiate.cpp: GPIO26, on the RP2350B GPIO40
+#ifdef KVASIR_CHIP_RP2350B
+using AdcPin = Gpio<40>;
+#else
+using AdcPin = Gpio<26>;
+#endif
+
 struct AdcConfig {
     static constexpr auto clockSpeed           = 48'000'000U;
     static constexpr auto sampleRate           = 100'000U;
     static constexpr auto callbackFunctionSize = 8;
     static constexpr auto isrPriority          = 3;
-    static constexpr auto pins                 = brigand::list<Gpio<26>>{};
+    static constexpr auto pins                 = brigand::list<AdcPin>{};
 };
 
 using Adc = Kvasir::ADC::ADCDmaBehavior<AdcConfig, Dma, C::ch2, low, 16>;
