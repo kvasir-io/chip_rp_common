@@ -27,7 +27,6 @@
 #include <cstring>
 #include <functional>
 #include <memory>
-#include <new>
 #include <optional>
 #include <span>
 #include <string>
@@ -546,11 +545,12 @@ void usedTooEarly() {
 
     onStartedChip("the engine ends before its DMA");
     // in storage of its own: its destructor is left by the panic
-    alignas(Sha::Engine) std::array<std::byte, sizeof(Sha::Engine)> storage{};
-    auto* const engine = ::new(storage.data()) Sha::Engine{};
+    std::allocator<Sha::Engine> storage{};
+    Sha::Engine* const          engine = std::construct_at(storage.allocate(1));
     engine->start();
     engine->updateDma<Dma, channel>(m.bytes(), [] {});
     CHECK(causeOf([&] { std::destroy_at(engine); }) == Cause::checkFailed);
+    storage.deallocate(engine, 1);
     static_cast<void>(Dma::abort<channel>());
 #endif
 }

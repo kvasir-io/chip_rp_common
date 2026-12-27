@@ -993,8 +993,6 @@ void testDecodeIn32Bits() {
           0);
 }
 
-}   // namespace
-
 // SwdBurstBudget (PioSwdLink::budget): a word's share rounded up once where the divider is set, against the bound it
 // replaced - the whole product in 64 bits, cast down, and a tick - at every divider up to 1 024 and some to the most a
 // clock divider holds, every burst length the Phy makes, three tick lengths and three clock shapes: never below it,
@@ -1042,12 +1040,14 @@ void testBurstBudgetIn(char const* ticks) {
     check(cases == 3U * 3U * 1027U * 256U, "every case", ticks, 0);
 }
 
-static void testBurstBudget() {
+void testBurstBudget() {
     testBurstBudgetIn<std::chrono::microseconds>("burst budget in us");
     testBurstBudgetIn<std::chrono::nanoseconds>("burst budget in ns");
     testBurstBudgetIn<std::chrono::duration<std::int64_t, std::ratio<1, 150'000'000>>>(
       "burst budget in 150 MHz ticks");
 }
+
+}   // namespace
 
 int main() {
     testJmpPinSync();
